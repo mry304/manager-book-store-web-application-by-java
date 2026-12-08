@@ -13,6 +13,7 @@ public class Order implements Serializable {
     private String username;
     private Date orderDate;
     private double totalAmount;
+    private long coinsUsed;
     private String status;
     private String cancelReason;
     private String cancelledBy;
@@ -30,6 +31,7 @@ public class Order implements Serializable {
     private String ghnOrderCode;
     private String ghnStatus;
     private Date ghnUpdatedAt;
+    private boolean stockDeducted;
     private List<OrderDetail> items = new ArrayList<>();
 
     public Order() {
@@ -81,6 +83,14 @@ public class Order implements Serializable {
 
     public void setTotalAmount(double totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public long getCoinsUsed() {
+        return coinsUsed;
+    }
+
+    public void setCoinsUsed(long coinsUsed) {
+        this.coinsUsed = coinsUsed;
     }
 
     public String getStatus() {
@@ -217,6 +227,14 @@ public class Order implements Serializable {
 
     public void setGhnUpdatedAt(Date ghnUpdatedAt) {
         this.ghnUpdatedAt = ghnUpdatedAt;
+    }
+
+    public boolean isStockDeducted() {
+        return stockDeducted;
+    }
+
+    public void setStockDeducted(boolean stockDeducted) {
+        this.stockDeducted = stockDeducted;
     }
 
     public List<OrderDetail> getItems() {

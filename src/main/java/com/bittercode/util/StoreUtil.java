@@ -22,7 +22,9 @@ import jakarta.servlet.http.HttpSession;
 import com.bittercode.model.UserRole;
 import com.bittercode.model.Book;
 import com.bittercode.service.BookService;
+import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.impl.BookServiceImpl;
+import com.bittercode.service.impl.ConsignmentServiceImpl;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -319,14 +321,21 @@ public class StoreUtil {
             }
 
             Book book;
+            boolean isConsignedBook = false;
             try {
                 BookService bookService = new BookServiceImpl();
                 book = bookService.getBookById(selectedBookId);
+                ConsignmentService consignmentService = new ConsignmentServiceImpl();
+                isConsignedBook = consignmentService.isConsignedBookBarcode(selectedBookId);
             } catch (Exception e) {
                 return;
             }
             int availableQuantity = book != null ? book.getQuantity() : 0;
-            int finalQuantity = Math.min(requestedQuantity, availableQuantity);
+            int maxAllowed = isConsignedBook ? Math.min(1, availableQuantity) : availableQuantity;
+            int finalQuantity = Math.min(requestedQuantity, maxAllowed);
+            if (isConsignedBook && requestedQuantity > 1) {
+                session.setAttribute("cartNotice", "Sách cũ ký gửi chỉ có số lượng tối đa 1 cuốn.");
+            }
 
             if (finalQuantity <= 0) {
                 return;
@@ -336,14 +345,25 @@ public class StoreUtil {
             }
             session.setAttribute("items", String.join(",", itemSet));
         } else if (isAdd) {
-            itemSet.add(selectedBookId);
-            session.setAttribute("items", String.join(",", itemSet));
+            boolean isConsignedBook = false;
+            try {
+                isConsignedBook = new ConsignmentServiceImpl().isConsignedBookBarcode(selectedBookId);
+            } catch (Exception ignored) {
+            }
 
             int itemQty = 0;
             Object qObj = session.getAttribute("qty_" + selectedBookId);
             if (qObj instanceof Integer) {
                 itemQty = (Integer) qObj;
             }
+            if (isConsignedBook && itemQty >= 1) {
+                session.setAttribute("cartNotice", "Sách cũ ký gửi chỉ có số lượng tối đa 1 cuốn.");
+                return;
+            }
+
+            itemSet.add(selectedBookId);
+            session.setAttribute("items", String.join(",", itemSet));
+
             itemQty += 1;
             session.setAttribute("qty_" + selectedBookId, itemQty);
 
@@ -400,6 +420,22 @@ public class StoreUtil {
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;")
                 .replace("'", "&#39;");
+    }
+
+    /**
+     * Chuẩn hóa đường dẫn ảnh bìa sách để hoạt động đúng dù image_url là URL đầy đủ hay đường dẫn tương đối.
+     */
+    public static String resolveBookImageUrl(String contextPath, String imageUrl) {
+        if (imageUrl == null || imageUrl.trim().isEmpty()) {
+            return "";
+        }
+        String trimmed = imageUrl.trim();
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://") || trimmed.startsWith("/")) {
+            return trimmed;
+        }
+        String prefix = (contextPath != null && !contextPath.isEmpty()) ? contextPath : "";
+        return prefix + "/" + trimmed;
     }
 
     /**

@@ -2,6 +2,7 @@ package com.bittercode.service;
 
 import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 
 import com.bittercode.model.CoinTransaction;
 import com.bittercode.model.StoreException;
@@ -33,4 +34,15 @@ public interface BookCoinService {
 
     /** Cộng thưởng cho tất cả sách ký gửi trạng thái SOLD thuộc đơn hàng đã hoàn thành. */
     int rewardForCompletedOrder(Connection con, String orderId) throws StoreException;
+
+    /**
+     * Lấy số Book Coins đã thưởng (giao dịch CONSIGN_REWARD của chính username) theo danh sách ID sách ký gửi
+     * bằng một truy vấn gộp duy nhất.
+     */
+    Map<Long, Long> findConsignRewardsByBookIds(String username, List<Long> usedBookIds) throws StoreException;
+
+    /**
+     * Lấy tiêu đề sách ký gửi trong bảng used_books theo danh sách ID bằng một truy vấn gộp duy nhất.
+     */
+    Map<Long, String> findConsignedBookTitles(List<Long> usedBookIds) throws StoreException;
 }

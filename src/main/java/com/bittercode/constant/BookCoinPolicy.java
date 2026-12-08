@@ -25,6 +25,12 @@ public final class BookCoinPolicy {
     /** Thời hạn bổ sung thông tin ký gửi (ngày) */
     public static final int INFO_RESPONSE_DEADLINE_DAYS = 7;
 
+    /** Thời gian giữ chỗ tạm của đơn PENDING (phút) đối với sách ký gửi */
+    public static final int PENDING_HOLD_MINUTES = 15;
+
+    /** Thời hạn thanh toán đơn PayOS trước khi tự động chuyển EXPIRED (phút) */
+    public static final int PAYMENT_EXPIRY_MINUTES = 15;
+
     /** Ràng buộc dữ liệu khi khách gửi/bổ sung yêu cầu ký gửi */
     public static final int MIN_SUBMIT_CONDITION_PERCENT = 1;
     public static final int MAX_SUBMIT_CONDITION_PERCENT = 100;
@@ -44,6 +50,7 @@ public final class BookCoinPolicy {
     /** Loại thông báo admin */
     public static final String NOTIF_CONSIGNMENT_SUBMITTED = "CONSIGNMENT_SUBMITTED";
     public static final String NOTIF_CONSIGNMENT_RESUBMITTED = "CONSIGNMENT_RESUBMITTED";
+    public static final String NOTIF_PAYMENT_RECONCILIATION = "PAYMENT_RECONCILIATION";
 
     /** Mã lỗi chi tiết dùng trong StoreException.errorCode */
     public static final String ERR_VALIDATION = "VALIDATION_ERROR";
@@ -52,4 +59,9 @@ public final class BookCoinPolicy {
     public static final String ERR_INVALID_STATE = "INVALID_STATE";
     public static final String ERR_APPROVAL_RULE = "APPROVAL_RULE_VIOLATION";
     public static final String ERR_DEADLINE_EXPIRED = "DEADLINE_EXPIRED";
+    public static final String ERR_OUT_OF_STOCK = "OUT_OF_STOCK";
+    public static final String ERR_OWN_CONSIGNED_BOOK = "OWN_CONSIGNED_BOOK";
+    public static final String ERR_BOOK_HELD = "BOOK_HELD";
+    public static final String ERR_COIN_LIMIT_EXCEEDED = "COIN_LIMIT_EXCEEDED";
+    public static final String ERR_INSUFFICIENT_COINS = "INSUFFICIENT_COINS";
 }

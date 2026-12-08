@@ -18,6 +18,8 @@ import com.bittercode.util.StoreUtil;
  */
 final class ConsignmentServletHelper {
 
+    static final String CHECKOUT_FLASH_ERROR = "checkoutFlashError";
+
     private ConsignmentServletHelper() {
     }
 
@@ -116,6 +118,30 @@ final class ConsignmentServletHelper {
 
     static String trimParam(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    static void redirectToCheckoutWithError(HttpServletRequest req, HttpServletResponse res, String message)
+            throws IOException {
+        HttpSession session = req.getSession(true);
+        session.setAttribute(CHECKOUT_FLASH_ERROR, message);
+        res.sendRedirect(req.getContextPath() + "/checkout");
+    }
+
+    static long parseCoinsToUse(String raw) throws StoreException {
+        if (raw == null || raw.trim().isEmpty()) {
+            return 0L;
+        }
+        try {
+            long value = Long.parseLong(raw.trim());
+            if (value < 0) {
+                throw new StoreException(400, BookCoinPolicy.ERR_VALIDATION,
+                        "Số Book Coins sử dụng không được nhỏ hơn 0.");
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new StoreException(400, BookCoinPolicy.ERR_VALIDATION,
+                    "Số Book Coins sử dụng phải là số nguyên không âm.");
+        }
     }
 
     private static int parsePositiveInt(String raw, String errorMsg) throws StoreException {

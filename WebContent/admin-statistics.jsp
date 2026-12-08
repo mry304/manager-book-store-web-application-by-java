@@ -871,6 +871,9 @@
                         } else if ("CANCELLED".equalsIgnoreCase(st)) {
                           badgeStyle = "background:#fee2e2; color:#991b1b;";
                           stVi = "ĐÃ HỦY";
+                        } else if ("EXPIRED".equalsIgnoreCase(st)) {
+                          badgeStyle = "background:#f3f4f6; color:#4b5563;";
+                          stVi = "HẾT HẠN THANH TOÁN";
                         } else if ("PROCESSING".equalsIgnoreCase(st)) {
                           badgeStyle = "background:#fef3c7; color:#92400e;";
                           stVi = "ĐANG XỬ LÝ";
@@ -1012,7 +1015,8 @@
                   '#3B82F6', // Blue PROCESSING
                   '#F59E0B', // Amber SHIPPED
                   '#8B5CF6', // Purple COMPLETED
-                  '#EF4444'  // Red CANCELLED
+                  '#EF4444', // Red CANCELLED
+                  '#6B7280'  // Gray EXPIRED
                 ],
                 borderWidth: 3,
                 borderColor: '#ffffff',

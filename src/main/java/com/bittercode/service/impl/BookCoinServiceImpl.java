@@ -7,7 +7,12 @@ import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -86,6 +91,90 @@ public class BookCoinServiceImpl implements BookCoinService {
             throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
         }
         return result;
+    }
+
+    @Override
+    public Map<Long, Long> findConsignRewardsByBookIds(String username, List<Long> usedBookIds) throws StoreException {
+        if (isBlank(username)) {
+            return Collections.emptyMap();
+        }
+        List<Long> cleanIds = sanitizePositiveIds(usedBookIds);
+        if (cleanIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        String placeholders = String.join(",", Collections.nCopies(cleanIds.size(), "?"));
+        String sql = "SELECT ref_id, amount FROM " + ConsignmentDBConstants.TABLE_COIN_TRANSACTIONS
+                + " WHERE username = ? AND type = ? AND ref_id IN (" + placeholders + ")";
+        Map<Long, Long> result = new HashMap<>();
+        try (Connection con = DBUtil.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, username.trim());
+            ps.setString(2, CoinTransactionType.CONSIGN_REWARD.name());
+            int idx = 3;
+            for (Long id : cleanIds) {
+                ps.setString(idx++, String.valueOf(id));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String refIdRaw = rs.getString("ref_id");
+                    if (isBlank(refIdRaw)) {
+                        continue;
+                    }
+                    try {
+                        long bookId = Long.parseLong(refIdRaw.trim());
+                        if (bookId > 0) {
+                            result.put(bookId, rs.getLong("amount"));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error batch loading consign rewards by book ids", e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+        return result;
+    }
+
+    @Override
+    public Map<Long, String> findConsignedBookTitles(List<Long> usedBookIds) throws StoreException {
+        List<Long> cleanIds = sanitizePositiveIds(usedBookIds);
+        if (cleanIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        String placeholders = String.join(",", Collections.nCopies(cleanIds.size(), "?"));
+        String sql = "SELECT id, title FROM " + ConsignmentDBConstants.TABLE_USED_BOOKS
+                + " WHERE id IN (" + placeholders + ")";
+        Map<Long, String> result = new HashMap<>();
+        try (Connection con = DBUtil.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            int idx = 1;
+            for (Long id : cleanIds) {
+                ps.setLong(idx++, id);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.put(rs.getLong("id"), rs.getString("title"));
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error batch loading used_books titles", e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+        return result;
+    }
+
+    private List<Long> sanitizePositiveIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<Long> unique = new LinkedHashSet<>();
+        for (Long id : ids) {
+            if (id != null && id > 0) {
+                unique.add(id);
+            }
+        }
+        return new ArrayList<>(unique);
     }
 
     @Override

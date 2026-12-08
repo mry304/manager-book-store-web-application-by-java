@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page import="java.io.PrintWriter, java.net.URLEncoder, java.nio.charset.StandardCharsets, java.text.SimpleDateFormat, java.util.List" %>
+<%@ page import="java.io.PrintWriter, java.net.URLEncoder, java.nio.charset.StandardCharsets, java.text.SimpleDateFormat, java.util.List, java.util.Map" %>
 <%@ page import="com.bittercode.constant.BookCoinPolicy, com.bittercode.model.ConsignmentStatus, com.bittercode.model.UsedBook, com.bittercode.model.UserRole, com.bittercode.util.StoreUtil" %>
 <%
     if (!StoreUtil.isLoggedIn(UserRole.CUSTOMER, session)) {
@@ -8,6 +8,8 @@
     }
     @SuppressWarnings("unchecked")
     List<UsedBook> consignments = (List<UsedBook>) request.getAttribute("consignments");
+    @SuppressWarnings("unchecked")
+    Map<Long, Long> rewardedCoinsByBookId = (Map<Long, Long>) request.getAttribute("rewardedCoinsByBookId");
     String flashMsg = (String) request.getAttribute("flashMsg");
     String errorMsg = (String) request.getAttribute("errorMsg");
     SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm");
@@ -91,9 +93,18 @@
                   <span>Tình trạng: <strong><%= ub.getConditionPercent() %>%</strong></span>
                 </div>
 
-                <div style="font-size:0.88rem; color:#15803d; font-weight:600;">
-                  Book Coins dự kiến nhận khi đơn hoàn tất: <strong><%= String.format(java.util.Locale.GERMANY, "%,d", expectedCoins) %></strong> Book Coins
-                </div>
+                <%
+                  Long rewardedCoins = (rewardedCoinsByBookId != null) ? rewardedCoinsByBookId.get(ub.getId()) : null;
+                  if (rewardedCoins != null) {
+                %>
+                  <div style="font-size:0.88rem; color:#15803d; font-weight:600;">
+                    Đã nhận <strong><%= String.format(java.util.Locale.GERMANY, "%,d", rewardedCoins) %></strong> Book Coins
+                  </div>
+                <% } else if (st == ConsignmentStatus.LISTED || st == ConsignmentStatus.SOLD) { %>
+                  <div style="font-size:0.88rem; color:#15803d; font-weight:600;">
+                    Dự kiến nhận <strong><%= String.format(java.util.Locale.GERMANY, "%,d", expectedCoins) %></strong> Book Coins khi đơn hoàn tất
+                  </div>
+                <% } %>
 
                 <% if ((st == ConsignmentStatus.REJECTED || st == ConsignmentStatus.NEED_MORE_INFO)
                         && ub.getReviewNote() != null && !ub.getReviewNote().trim().isEmpty()) { %>

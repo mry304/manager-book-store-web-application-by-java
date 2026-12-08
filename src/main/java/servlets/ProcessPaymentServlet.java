@@ -16,14 +16,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import com.bittercode.constant.BookCoinPolicy;
 import com.bittercode.constant.BookStoreConstants;
 import com.bittercode.model.Book;
 import com.bittercode.model.Cart;
 import com.bittercode.model.Order;
+import com.bittercode.model.StoreException;
 import com.bittercode.model.UserRole;
-import com.bittercode.service.BookService;
 import com.bittercode.service.OrderService;
-import com.bittercode.service.impl.BookServiceImpl;
 import com.bittercode.service.impl.OrderServiceImpl;
 import com.bittercode.util.GHNClient;
 import com.bittercode.util.GHNConfig;
@@ -34,9 +34,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 public class ProcessPaymentServlet extends HttpServlet {
     private static final Logger LOGGER = Logger.getLogger(ProcessPaymentServlet.class.getName());
-
-
-    BookService bookService = new BookServiceImpl();
 
     private static final Map<String, Set<String>> DELIVERY_AREAS = Map.of(
             "Hà Nội", Set.of("Ba Đình", "Cầu Giấy", "Đống Đa", "Hà Đông", "Hoàn Kiếm", "Hoàng Mai", "Long Biên", "Nam Từ Liêm", "Thanh Xuân", "Tây Hồ"),
@@ -53,8 +50,9 @@ public class ProcessPaymentServlet extends HttpServlet {
 
     @SuppressWarnings("unchecked")
     public void service(HttpServletRequest req, HttpServletResponse res) throws IOException, ServletException {
-        PrintWriter pw = res.getWriter();
+        req.setCharacterEncoding("UTF-8");
         res.setContentType("text/html; charset=UTF-8");
+        PrintWriter pw = res.getWriter();
         if (!StoreUtil.isLoggedIn(UserRole.CUSTOMER, req.getSession())) {
             RequestDispatcher rd = req.getRequestDispatcher("CustomerLogin.html");
             rd.include(req, res);
@@ -64,8 +62,17 @@ public class ProcessPaymentServlet extends HttpServlet {
 
         String validationError = validateCheckout(req);
         if (validationError != null) {
-            res.sendRedirect(req.getContextPath() + "/checkout?error="
-                    + URLEncoder.encode(validationError, StandardCharsets.UTF_8));
+            ConsignmentServletHelper.redirectToCheckoutWithError(req, res, validationError);
+            return;
+        }
+
+        HttpSession session = req.getSession();
+        List<Cart> cartItems = null;
+        if (session.getAttribute("cartItems") != null) {
+            cartItems = (List<Cart>) session.getAttribute("cartItems");
+        }
+        if (cartItems == null || cartItems.isEmpty()) {
+            res.sendRedirect(req.getContextPath() + "/cart");
             return;
         }
 
@@ -75,25 +82,21 @@ public class ProcessPaymentServlet extends HttpServlet {
             rd.include(req, res);
             StoreUtil.setActiveTab(pw, "orders");
 
-            HttpSession session = req.getSession();
-            List<Cart> cartItems = null;
-            if (session.getAttribute("cartItems") != null)
-                cartItems = (List<Cart>) session.getAttribute("cartItems");
-
             String username = (String) session.getAttribute(UserRole.CUSTOMER.toString());
             if (username == null)
                 username = "demo";
 
             double totalAmount = 0.0;
-            if (cartItems != null) {
-                for (Cart c : cartItems) {
-                    totalAmount += c.getBook().getPrice() * c.getQuantity();
-                }
+            for (Cart c : cartItems) {
+                totalAmount += c.getBook().getPrice() * c.getQuantity();
             }
 
             OrderService orderService = new com.bittercode.service.impl.OrderServiceImpl();
             String createdOrderId = null;
-            if (cartItems != null && !cartItems.isEmpty()) {
+            long coinsToUse = 0L;
+            double finalTotalAmount = totalAmount;
+            try {
+                coinsToUse = ConsignmentServletHelper.parseCoinsToUse(req.getParameter("coinsToUse"));
                 String shippingEmail = req.getParameter("email");
                 String shippingAddress = buildShippingAddress(req);
                 String paymentMethod = req.getParameter("paymentMethod");
@@ -102,7 +105,8 @@ public class ProcessPaymentServlet extends HttpServlet {
                 }
 
                 createdOrderId = orderService.createOrder(username, cartItems, totalAmount,
-                        shippingEmail, shippingAddress, paymentMethod);
+                        shippingEmail, shippingAddress, paymentMethod, coinsToUse);
+                finalTotalAmount = Math.max(0.0, totalAmount - coinsToUse);
 
                 String fullName = trim(req.getParameter("firstname"));
                 String phone = trim(req.getParameter("phone"));
@@ -113,6 +117,7 @@ public class ProcessPaymentServlet extends HttpServlet {
                 if (toDistrictId != null && !toWardCode.isEmpty() && GHNConfig.isConfigured() && GHNConfig.isOriginConfigured()) {
                     try {
                         int totalQty = cartItems.stream().mapToInt(c -> Math.max(1, c.getQuantity())).sum();
+                        // Giá trị bảo hiểm/khai báo GHN dùng tổng tiền hàng TRƯỚC khi giảm Book Coins
                         shippingFee = GHNClient.calculateFee(toDistrictId, toWardCode,
                                 Math.max(500, totalQty * 500), (int) Math.round(totalAmount)).total;
                     } catch (Exception ignored) {}
@@ -123,7 +128,42 @@ public class ProcessPaymentServlet extends HttpServlet {
                 // The order transaction has completed. Queue email work so SMTP latency
                 // never delays the checkout response.
                 Order createdOrder = orderService.getOrderById(createdOrderId);
+                if (createdOrder != null) {
+                    finalTotalAmount = createdOrder.getTotalAmount();
+                }
                 OrderEmailService.getInstance().sendOrderConfirmationEmail(createdOrder);
+            } catch (StoreException se) {
+                LOGGER.log(Level.WARNING, "Order creation failed in ProcessPaymentServlet: " + se.getErrorCode(), se);
+                String code = se.getErrorCode();
+                String heading;
+                if ("OUT_OF_STOCK".equals(code)) {
+                    heading = "Sản Phẩm Hết Hàng Hoặc Không Đủ Số Lượng";
+                } else if ("OWN_CONSIGNED_BOOK".equals(code)) {
+                    heading = "Không Thể Mua Sách Ký Gửi Của Chính Bạn";
+                } else if ("BOOK_HELD".equals(code)) {
+                    heading = "Sách Đang Được Giữ Chỗ Thanh Toán";
+                } else if (BookCoinPolicy.ERR_COIN_LIMIT_EXCEEDED.equals(code)) {
+                    heading = "Số Book Coins Vượt Quá Giới Hạn";
+                } else if (BookCoinPolicy.ERR_INSUFFICIENT_COINS.equals(code)) {
+                    heading = "Số Dư Book Coins Không Đủ";
+                } else if (BookCoinPolicy.ERR_VALIDATION.equals(code)) {
+                    heading = "Thông Tin Thanh Toán Không Hợp Lệ";
+                } else {
+                    heading = "Không Thể Đặt Hàng";
+                }
+                String detail = StoreUtil.escapeHtml(se.getErrorMessage());
+                pw.println("<div class=\"bookshelf-page-container\">");
+                pw.println("  <div class=\"bookshelf-page-card\" style=\"text-align:center;\">");
+                pw.println("    <div style=\"font-size:3rem; color:#c2413a; margin-bottom:12px;\">&#9888;</div>");
+                pw.println("    <h1>" + heading + "</h1>");
+                pw.println("    <div class=\"alert alert-danger\" style=\"border-radius:12px; margin:18px auto; max-width:620px;\">" + detail + "</div>");
+                pw.println("    <div style=\"display:flex; justify-content:center; gap:16px; margin-top:24px; flex-wrap:wrap;\">");
+                pw.println("      <a href=\"cart\" class=\"btn-checkout-shelf\">&larr; Quay lại giỏ hàng</a>");
+                pw.println("      <a href=\"viewbook\" class=\"btn-pill-secondary\">Xem sách khác</a>");
+                pw.println("    </div>");
+                pw.println("  </div>");
+                pw.println("</div>");
+                return;
             }
 
             pw.println("<div class=\"bookshelf-page-container\">");
@@ -131,7 +171,13 @@ public class ProcessPaymentServlet extends HttpServlet {
             pw.println("    <header class=\"bookshelf-page-header\" style=\"text-align:center;\">");
             pw.println("      <div style=\"font-size:3rem; color:#16a34a; margin-bottom:12px;\">&#10003;</div>");
             pw.println("      <h1>Đặt Hàng Thành Công!</h1>");
-            pw.println("      <p>Mã đơn hàng: <strong>" + (createdOrderId != null ? createdOrderId : "ORD-NEW") + "</strong> | Tổng thanh toán: <strong style='color:#2e6648;'>" + StoreUtil.formatPrice(totalAmount) + "</strong></p>");
+            String coinNotice = coinsToUse > 0
+                    ? " | Giảm bằng Book Coins: <strong style='color:#15803d;'>-"
+                      + String.format(java.util.Locale.GERMANY, "%,d", coinsToUse) + " đ</strong>"
+                    : "";
+            pw.println("      <p>Mã đơn hàng: <strong>" + (createdOrderId != null ? createdOrderId : "ORD-NEW") + "</strong>"
+                    + coinNotice
+                    + " | Tổng thanh toán: <strong style='color:#2e6648;'>" + StoreUtil.formatPrice(finalTotalAmount) + "</strong></p>");
             pw.println("    </header>");
 
             pw.println("    <div class=\"table-responsive\">");
@@ -147,27 +193,22 @@ public class ProcessPaymentServlet extends HttpServlet {
             pw.println("        </thead>");
             pw.println("        <tbody>");
 
-            if (cartItems != null) {
-                for (Cart cart : cartItems) {
-                    Book book = cart.getBook();
-                    double bPrice = book.getPrice();
-                    String bCode = book.getBarcode();
-                    String bName = book.getName();
-                    String bAuthor = book.getAuthor();
-                    int availableQty = book.getQuantity();
-                    int qtToBuy = cart.getQuantity();
-                    availableQty = availableQty - qtToBuy;
-                    bookService.updateBookQtyById(bCode, availableQty);
+            for (Cart cart : cartItems) {
+                Book book = cart.getBook();
+                String bCode = book.getBarcode();
+                String bName = book.getName();
+                String bAuthor = book.getAuthor();
+                int qtToBuy = cart.getQuantity();
 
-                    pw.println("          <tr>");
-                    pw.println("            <td class=\"book-title-cell\">" + bName + "</td>");
-                    pw.println("            <td>" + bAuthor + "</td>");
-                    pw.println("            <td><strong>" + qtToBuy + "</strong></td>");
-                    pw.println("            <td><span class=\"badge-order-pending\">Chờ xác nhận</span></td>");
-                    pw.println("          </tr>");
+                pw.println("          <tr>");
+                pw.println("            <td class=\"book-title-cell\">" + StoreUtil.escapeHtml(bName) + "</td>");
+                pw.println("            <td>" + StoreUtil.escapeHtml(bAuthor) + "</td>");
+                pw.println("            <td><strong>" + qtToBuy + "</strong></td>");
+                pw.println("            <td class=\"price-cell\">" + StoreUtil.formatPrice(book.getPrice() * qtToBuy) + "</td>");
+                pw.println("            <td><span class=\"badge-order-pending\">Chờ xác nhận</span></td>");
+                pw.println("          </tr>");
 
-                    session.removeAttribute("qty_" + bCode);
-                }
+                session.removeAttribute("qty_" + bCode);
             }
 
             pw.println("        </tbody>");

@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page import="java.util.List, com.bittercode.model.BookReview, java.text.SimpleDateFormat" %>
+<%@ page import="java.util.List, com.bittercode.model.BookReview, com.bittercode.util.StoreUtil, java.text.SimpleDateFormat" %>
 
     <!-- Include Admin Left Sidebar -->
     <jsp:include page="SellerHome.html" />
@@ -229,7 +229,7 @@
               <td>
                 <div class="rv-book-cell">
                   <% if (bookImg != null && !bookImg.trim().isEmpty()) { %>
-                    <img src="<%= bookImg %>" alt="" class="rv-book-thumb">
+                    <img src="<%= StoreUtil.escapeHtml(StoreUtil.resolveBookImageUrl(request.getContextPath(), bookImg)) %>" alt="" class="rv-book-thumb">
                   <% } else { %>
                     <div class="rv-book-thumb-placeholder">&#128218;</div>
                   <% } %>

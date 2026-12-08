@@ -15,6 +15,23 @@
 <script>
 	var activeTab = 'home';
 </script>
+<style>
+	.book-coin-nav-badge {
+		display: none;
+		margin-left: 5px;
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: rgba(197, 137, 64, 0.16);
+		color: #8b5a1e;
+		font-size: 0.78rem;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+	.pill-tabs a.active .book-coin-nav-badge {
+		background: rgba(255, 255, 255, 0.25);
+		color: #ffffff;
+	}
+</style>
 </head>
 <body class="customer-bookshelf-body">
 	<header class="bookshelf-header-wrap">
@@ -27,6 +44,7 @@
 				<a href="orders" id="orders">Lịch sử đơn hàng</a>
 				<a href="consign" id="consign">Ký gửi sách cũ</a>
 				<a href="my-consignments" id="my-consignments">Yêu cầu ký gửi của tôi</a>
+				<a href="book-coins" id="book-coins">Book Coins<span id="bookCoinMenuBadge" class="book-coin-nav-badge"></span></a>
 			</div>
 
 			<div class="nav-icon-group">
@@ -48,6 +66,24 @@
 		if (document.getElementById(activeTab)) {
 			document.getElementById(activeTab).classList.add("active");
 		}
+
+		// Tải số dư Book Coins im lặng khi đăng nhập khách hàng
+		(function loadBookCoinBalance() {
+			var badge = document.getElementById('bookCoinMenuBadge');
+			if (!badge || typeof fetch !== 'function') return;
+			fetch('api/book-coins/balance', { credentials: 'same-origin' })
+				.then(function(res) { return res.ok ? res.json() : null; })
+				.then(function(data) {
+					if (data && typeof data.balance === 'number' && !isNaN(data.balance)) {
+						var formatted = (typeof Intl !== 'undefined' && Intl.NumberFormat)
+							? new Intl.NumberFormat('de-DE').format(data.balance)
+							: String(data.balance);
+						badge.textContent = formatted;
+						badge.style.display = 'inline-block';
+					}
+				})
+				.catch(function() { /* silent ignore */ });
+		})();
 	</script>
 </body>
 </html>

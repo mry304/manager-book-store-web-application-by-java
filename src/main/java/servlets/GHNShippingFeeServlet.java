@@ -46,6 +46,7 @@ public class GHNShippingFeeServlet extends HttpServlet {
                 }
             }
             int weight = Math.max(500, totalQty * 500);
+            // Giá trị khai báo bảo hiểm GHN là tổng tiền hàng trước khi áp dụng giảm Book Coins
             int insuranceValue = (int) Math.round(totalAmount);
 
             GHNClient.ShippingFeeResult fee = GHNClient.calculateFee(districtId, wardCode.trim(), weight, insuranceValue);

@@ -83,9 +83,11 @@ public class PayOSWebhookServlet extends HttpServlet {
 
             if (orderCode > 0 && isSuccess) {
                 boolean confirmed = orderService.confirmPaymentAndDeductStock(orderCode);
-                System.out.println("[PayOSWebhook] Order #" + orderCode + " confirmed & stock deducted: " + confirmed);
+                LOGGER.info("[PayOSWebhook] Order #" + orderCode + " processed, confirmed=" + confirmed);
                 res.setStatus(HttpServletResponse.SC_OK);
-                res.getWriter().write("{\"error\":0,\"message\":\"Order confirmed successfully\"}");
+                res.getWriter().write("{\"error\":0,\"message\":\""
+                        + (confirmed ? "Order confirmed successfully" : "Webhook acknowledged")
+                        + "\"}");
                 return;
             }
 

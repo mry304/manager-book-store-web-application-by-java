@@ -91,6 +91,7 @@
 		<servlet-name>CartServlet</servlet-name>
 		<url-pattern>/cart</url-pattern>
 	</servlet-mapping>
+	<!-- Disabled legacy shortcut servlets (/buybook, /buys): bypassed orders, stock_deducted & consignment checks
 	<servlet>
 		<servlet-name>BuyBooksServlet</servlet-name>
 		<servlet-class>servlets.BuyBooksServlet</servlet-class>
@@ -107,6 +108,7 @@
 		<servlet-name>ReceiptServlet</servlet-name>
 		<url-pattern>/buys</url-pattern>
 	</servlet-mapping>
+	-->
 	<servlet>
 		<servlet-name>CheckoutServlet</servlet-name>
 		<servlet-class>servlets.CheckoutServlet</servlet-class>
@@ -332,6 +334,87 @@
 	<servlet-mapping>
 		<servlet-name>ConsignmentImageServlet</servlet-name>
 		<url-pattern>/consignment-images/*</url-pattern>
+	</servlet-mapping>
+
+	<!-- Admin Book Consignment & Notification Servlets -->
+	<servlet>
+		<servlet-name>AdminConsignmentsServlet</servlet-name>
+		<servlet-class>servlets.AdminConsignmentsServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminConsignmentsServlet</servlet-name>
+		<url-pattern>/admin-consignments</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AdminConsignmentDetailServlet</servlet-name>
+		<servlet-class>servlets.AdminConsignmentDetailServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminConsignmentDetailServlet</servlet-name>
+		<url-pattern>/admin-consignment-detail</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AdminConsignmentActionServlet</servlet-name>
+		<servlet-class>servlets.AdminConsignmentActionServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminConsignmentActionServlet</servlet-name>
+		<url-pattern>/admin-consignment-action</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AdminNotificationCountServlet</servlet-name>
+		<servlet-class>servlets.AdminNotificationCountServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminNotificationCountServlet</servlet-name>
+		<url-pattern>/api/admin/notifications/count</url-pattern>
+	</servlet-mapping>
+
+	<!-- Customer Book Coins Servlets -->
+	<servlet>
+		<servlet-name>BookCoinsServlet</servlet-name>
+		<servlet-class>servlets.BookCoinsServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookCoinsServlet</servlet-name>
+		<url-pattern>/book-coins</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookCoinBalanceServlet</servlet-name>
+		<servlet-class>servlets.BookCoinBalanceServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookCoinBalanceServlet</servlet-name>
+		<url-pattern>/api/book-coins/balance</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookCoinCheckoutInfoServlet</servlet-name>
+		<servlet-class>servlets.BookCoinCheckoutInfoServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookCoinCheckoutInfoServlet</servlet-name>
+		<url-pattern>/api/book-coins/checkout-info</url-pattern>
+	</servlet-mapping>
+	<servlet>
+		<servlet-name>AdminNotificationsServlet</servlet-name>
+		<servlet-class>servlets.AdminNotificationsServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminNotificationsServlet</servlet-name>
+		<url-pattern>/admin-notifications</url-pattern>
+	</servlet-mapping>
+	<servlet>
+		<servlet-name>AdminNotificationActionServlet</servlet-name>
+		<servlet-class>servlets.AdminNotificationActionServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminNotificationActionServlet</servlet-name>
+		<url-pattern>/admin-notifications-action</url-pattern>
 	</servlet-mapping>
 
 </web-app>

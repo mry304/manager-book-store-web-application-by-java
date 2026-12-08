@@ -3,7 +3,9 @@ package servlets;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -14,11 +16,14 @@ import jakarta.servlet.http.HttpSession;
 
 import com.bittercode.model.Book;
 import com.bittercode.model.BookReview;
+import com.bittercode.model.UsedBook;
 import com.bittercode.model.UserRole;
 import com.bittercode.service.BookService;
 import com.bittercode.service.BookReviewService;
+import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.impl.BookServiceImpl;
 import com.bittercode.service.impl.BookReviewServiceImpl;
+import com.bittercode.service.impl.ConsignmentServiceImpl;
 import com.bittercode.util.StoreUtil;
 
 import java.util.logging.Level;
@@ -33,6 +38,7 @@ public class BookDetailServlet extends HttpServlet {
 
     private final BookService bookService = new BookServiceImpl();
     private final BookReviewService reviewService = new BookReviewServiceImpl();
+    private final ConsignmentService consignmentService = new ConsignmentServiceImpl();
 
     private static final String[] COVER_COLORS = {
         "#047857", "#be123c", "#1d4ed8", "#b45309",
@@ -82,6 +88,14 @@ public class BookDetailServlet extends HttpServlet {
             reviews = java.util.Collections.emptyList();
             avgRating = 0;
             reviewCount = 0;
+        }
+
+        UsedBook usedBook = null;
+        try {
+            Map<String, UsedBook> usedMap = consignmentService.findListedByBarcodes(Collections.singletonList(barcode));
+            usedBook = usedMap.get(barcode);
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to load used book details for " + barcode, e);
         }
 
         HttpSession session = req.getSession();
@@ -137,7 +151,8 @@ public class BookDetailServlet extends HttpServlet {
         // Left — Book Cover
         pw.println("    <div style='text-align:center;'>");
         if (book.getImageUrl() != null && !book.getImageUrl().trim().isEmpty()) {
-            pw.println("      <img src='" + escapeHtml(book.getImageUrl()) + "' alt='" + escapeHtml(book.getName())
+            String resolvedImageUrl = StoreUtil.resolveBookImageUrl(req.getContextPath(), book.getImageUrl());
+            pw.println("      <img src='" + escapeHtml(resolvedImageUrl) + "' alt='" + escapeHtml(book.getName())
                     + "' style='width:220px; max-height:330px; object-fit:cover; border-radius:12px; box-shadow:var(--shadow-book-standing);'>");
         } else {
             pw.println("      <div class='book-standing-3d' style='--book-color:" + bookColor
@@ -154,6 +169,10 @@ public class BookDetailServlet extends HttpServlet {
         pw.println("    <div>");
         pw.println("      <h1 style='font-family:Playfair Display,serif; font-size:2rem; font-weight:700; margin:0 0 8px; color:var(--text-primary);'>"
                 + escapeHtml(book.getName()) + "</h1>");
+        if (usedBook != null) {
+            pw.println("      <div style='margin:0 0 10px;'><span style='display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:4px 12px; border-radius:999px; font-size:0.84rem; font-weight:700;'>"
+                    + "Sách cũ &middot; Tình trạng " + usedBook.getConditionPercent() + "%</span></div>");
+        }
         pw.println("      <p style='color:var(--text-secondary); font-size:1rem; margin:0 0 6px;'>Tác giả: <strong style='color:var(--text-primary);'>"
                 + escapeHtml(book.getAuthor()) + "</strong></p>");
 
@@ -187,11 +206,20 @@ public class BookDetailServlet extends HttpServlet {
         }
 
         // Description
-        if (book.getDescription() != null && !book.getDescription().trim().isEmpty()) {
+        String bookDesc = book.getDescription() != null ? book.getDescription().trim() : "";
+        String usedDesc = (usedBook != null && usedBook.getDescription() != null) ? usedBook.getDescription().trim() : "";
+        if (!bookDesc.isEmpty() && !bookDesc.equals(usedDesc)) {
             pw.println("      <div style='margin-top:20px; padding-top:16px; border-top:1px solid rgba(197,137,64,.15);'>");
             pw.println("        <h3 style='font-family:Playfair Display,serif; font-size:1.1rem; font-weight:700; margin:0 0 10px;'>Mô tả chi tiết</h3>");
             pw.println("        <p style='color:var(--text-secondary); line-height:1.7; font-size:0.95rem; white-space:pre-line;'>"
-                    + escapeHtml(book.getDescription()) + "</p>");
+                    + escapeHtml(bookDesc) + "</p>");
+            pw.println("      </div>");
+        }
+        if (!usedDesc.isEmpty()) {
+            pw.println("      <div style='margin-top:20px; padding-top:16px; border-top:1px solid rgba(197,137,64,.15);'>");
+            pw.println("        <h3 style='font-family:Playfair Display,serif; font-size:1.1rem; font-weight:700; margin:0 0 10px;'>Mô tả từ người ký gửi</h3>");
+            pw.println("        <p style='color:var(--text-secondary); line-height:1.7; font-size:0.95rem; white-space:pre-line;'>"
+                    + escapeHtml(usedDesc) + "</p>");
             pw.println("      </div>");
         }
 

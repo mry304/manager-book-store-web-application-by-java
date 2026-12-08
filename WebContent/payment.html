@@ -281,11 +281,54 @@
 					</label>
 
 					<input type="hidden" id="paymentMethodInput" name="paymentMethod" value="Mã VietQR (PayOS)">
+					<input type="hidden" id="coinsToUseHidden" name="coinsToUse" value="0">
+
+					<!-- Khối Dùng Book Coins -->
+					<div id="bookCoinsBox" style="margin-top:16px; padding:18px 20px; border:1px solid rgba(197, 137, 64, 0.28); border-radius:14px; background:#fffaf2;">
+						<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+							<strong style="font-size:1rem; color:var(--text-primary);">&#129689; Dùng Book Coins</strong>
+							<span id="bookCoinsBalanceInfo" style="font-size:0.86rem; color:var(--text-secondary);">Đang kiểm tra số dư Book Coins...</span>
+						</div>
+						<div id="bookCoinsStatusNote" style="display:none; font-size:0.9rem; color:var(--text-secondary);"></div>
+						<div id="bookCoinsInputRow" style="display:none;">
+							<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+								<input type="text" id="coinsToUseInput" inputmode="numeric" value="0" min="0" max="0" autocomplete="off"
+									   aria-label="Số Book Coins muốn dùng"
+									   style="width:170px; padding:9px 12px; border:1px solid rgba(197, 137, 64, 0.35); border-radius:10px; font-size:0.95rem; font-weight:700; background:#fff;">
+								<button type="button" id="btnUseMaxCoins"
+										style="padding:8px 14px; border-radius:999px; border:1px solid var(--accent-primary); background:#fff; color:var(--accent-hover); font-size:0.85rem; font-weight:700; cursor:pointer;">
+									Dùng tối đa
+								</button>
+								<button type="button" id="btnClearCoins"
+										style="padding:8px 14px; border-radius:999px; border:1px solid #d6cfc4; background:#fff; color:var(--text-secondary); font-size:0.85rem; font-weight:600; cursor:pointer;">
+									Bỏ dùng
+								</button>
+							</div>
+							<div style="margin-top:8px; font-size:0.82rem; color:var(--text-secondary);">
+								1 Book Coin = 1 VNĐ &bull; Tối đa <span id="bookCoinsMaxHint">0</span> Book Coins cho đơn này (phí vận chuyển không được giảm).
+							</div>
+						</div>
+					</div>
+
 					<div class="checkout-total-bar">
-						<div>
-							<strong style="display:block; font-size:1.1rem;">Xác nhận đặt hàng</strong>
-							<strong id="checkoutTotal" style="display:block; margin-top:4px; color:var(--accent-hover);">Tổng thanh toán: --</strong>
-							<span style="font-size:0.86rem; color:var(--text-secondary);">Chúng tôi sẽ gửi email xác nhận ngay sau khi đặt hàng.</span>
+						<div style="min-width:260px; flex:1;">
+							<strong style="display:block; font-size:1.05rem; margin-bottom:8px;">Xác nhận đặt hàng</strong>
+							<div style="display:flex; flex-direction:column; gap:4px; font-size:0.9rem; max-width:360px;">
+								<div style="display:flex; justify-content:space-between; gap:12px;">
+									<span style="color:var(--text-secondary);">Tiền hàng:</span>
+									<strong id="summaryGoodsTotal">--</strong>
+								</div>
+								<div style="display:flex; justify-content:space-between; gap:12px; color:#15803d;">
+									<span>Giảm bằng Book Coins (&minus;):</span>
+									<strong id="summaryCoinDiscount">-0 đ</strong>
+								</div>
+								<div style="display:flex; justify-content:space-between; gap:12px;">
+									<span style="color:var(--text-secondary);">Phí vận chuyển:</span>
+									<strong id="summaryShippingFee">Miễn phí (0 đ)</strong>
+								</div>
+							</div>
+							<strong id="checkoutTotal" style="display:block; margin-top:8px; font-size:1.08rem; color:var(--accent-hover);">Tổng thanh toán: --</strong>
+							<span style="display:block; margin-top:4px; font-size:0.84rem; color:var(--text-secondary);">Chúng tôi sẽ gửi email xác nhận ngay sau khi đặt hàng.</span>
 						</div>
 						<button type="submit" id="btnSubmitOrder" class="btn">Tạo mã VietQR thanh toán &rarr;</button>
 					</div>
@@ -401,7 +444,10 @@ async function onWardChange() {
   }
 }
 
-document.addEventListener('DOMContentLoaded', loadGHNProvinces);
+document.addEventListener('DOMContentLoaded', function() {
+  loadGHNProvinces();
+  loadBookCoinsCheckoutInfo();
+});
 
 function showCheckoutError(message) {
   const errorBox = document.getElementById('checkoutError');
@@ -497,10 +543,11 @@ function validateCheckoutForm() {
     cardNumber.value = cardNumber.value.replace(/\D/g, '');
   }
 
+  if (typeof syncCoinsBeforeSubmit === 'function') {
+    syncCoinsBeforeSubmit();
+  }
   return true;
-}
-
-function _unused_old_validateCheckoutForm() {
+}() {
   const city = document.getElementById('city').value;
   const district = document.getElementById('state').value;
   const cardNumber = document.getElementById('ccnum');
@@ -525,10 +572,141 @@ document.getElementById('ccnum').addEventListener('input', function () {
   this.value = digits.replace(/(.{4})/g, '$1 ').trim();
 });
 
-const checkoutError = new URLSearchParams(window.location.search).get('error');
-if (checkoutError) {
-  showCheckoutError(checkoutError);
-  window.history.replaceState({}, document.title, window.location.pathname);
+var coinCheckoutState = {
+  balance: 0,
+  goodsTotal: 0,
+  maxRedeemable: 0,
+  coinsUsed: 0,
+  shippingFee: 0
+};
+
+function formatVndCoins(value) {
+  var num = Number(value) || 0;
+  return (typeof Intl !== 'undefined' && Intl.NumberFormat)
+    ? new Intl.NumberFormat('de-DE').format(num)
+    : String(num);
+}
+
+window.initCheckoutAmountFallback = function(goodsTotal) {
+  var g = Number(goodsTotal);
+  if (!isNaN(g) && g >= 0 && coinCheckoutState.goodsTotal === 0) {
+    coinCheckoutState.goodsTotal = Math.round(g);
+    updateCheckoutMoneySummary();
+  }
+};
+
+function updateCheckoutMoneySummary() {
+  var goodsEl = document.getElementById('summaryGoodsTotal');
+  var discEl = document.getElementById('summaryCoinDiscount');
+  var shipEl = document.getElementById('summaryShippingFee');
+  var totalEl = document.getElementById('checkoutTotal');
+
+  var goods = Math.max(0, Math.round(Number(coinCheckoutState.goodsTotal) || 0));
+  var discount = Math.max(0, Math.min(coinCheckoutState.maxRedeemable, Math.round(Number(coinCheckoutState.coinsUsed) || 0)));
+  var shipping = Math.max(0, Math.round(Number(coinCheckoutState.shippingFee) || 0));
+  var finalPayable = Math.max(0, goods - discount) + shipping;
+
+  if (goodsEl) goodsEl.textContent = formatVndCoins(goods) + ' đ';
+  if (discEl) discEl.textContent = (discount > 0 ? '-' : '') + formatVndCoins(discount) + ' đ';
+  if (shipEl) shipEl.textContent = shipping > 0 ? (formatVndCoins(shipping) + ' đ') : 'Miễn phí (0 đ)';
+  if (totalEl) totalEl.textContent = 'Tổng thanh toán: ' + formatVndCoins(finalPayable) + ' đ';
+}
+
+function applyCoinInputValue(rawVal, normalizeDisplay) {
+  var digits = String(rawVal || '').replace(/\D/g, '');
+  var num = digits ? parseInt(digits, 10) : 0;
+  if (isNaN(num) || num < 0) num = 0;
+  if (num > coinCheckoutState.maxRedeemable) num = coinCheckoutState.maxRedeemable;
+
+  coinCheckoutState.coinsUsed = num;
+  var hiddenEl = document.getElementById('coinsToUseHidden');
+  if (hiddenEl) hiddenEl.value = String(num);
+
+  var inputEl = document.getElementById('coinsToUseInput');
+  if (inputEl && (normalizeDisplay || String(num) !== digits)) {
+    inputEl.value = (digits === '' && !normalizeDisplay) ? '' : String(num);
+  }
+  updateCheckoutMoneySummary();
+}
+
+function syncCoinsBeforeSubmit() {
+  applyCoinInputValue(coinCheckoutState.coinsUsed, true);
+}
+
+function loadBookCoinsCheckoutInfo() {
+  var infoEl = document.getElementById('bookCoinsBalanceInfo');
+  var noteEl = document.getElementById('bookCoinsStatusNote');
+  var rowEl = document.getElementById('bookCoinsInputRow');
+  var inputEl = document.getElementById('coinsToUseInput');
+  var maxHintEl = document.getElementById('bookCoinsMaxHint');
+  var hiddenEl = document.getElementById('coinsToUseHidden');
+  var btnMax = document.getElementById('btnUseMaxCoins');
+  var btnClear = document.getElementById('btnClearCoins');
+
+  if (inputEl) {
+    inputEl.addEventListener('input', function() {
+      applyCoinInputValue(this.value, false);
+    });
+    inputEl.addEventListener('blur', function() {
+      applyCoinInputValue(this.value, true);
+    });
+  }
+  if (btnMax) {
+    btnMax.addEventListener('click', function() {
+      applyCoinInputValue(coinCheckoutState.maxRedeemable, true);
+    });
+  }
+  if (btnClear) {
+    btnClear.addEventListener('click', function() {
+      applyCoinInputValue(0, true);
+    });
+  }
+
+  fetch('api/book-coins/checkout-info', { credentials: 'same-origin' })
+    .then(function(res) { return res.ok ? res.json() : null; })
+    .then(function(data) {
+      if (!data || typeof data.balance !== 'number') {
+        if (infoEl) infoEl.textContent = '';
+        return;
+      }
+      coinCheckoutState.balance = Math.max(0, Math.round(data.balance));
+      coinCheckoutState.goodsTotal = Math.max(0, Math.round(data.goodsTotal || 0));
+      coinCheckoutState.maxRedeemable = Math.max(0, Math.round(data.maxRedeemable || 0));
+      coinCheckoutState.coinsUsed = 0;
+      if (hiddenEl) hiddenEl.value = '0';
+
+      if (coinCheckoutState.balance <= 0) {
+        if (infoEl) infoEl.textContent = 'Số dư: 0 Book Coins';
+        if (noteEl) {
+          noteEl.textContent = 'Bạn chưa có Book Coins';
+          noteEl.style.display = 'block';
+        }
+        if (rowEl) rowEl.style.display = 'none';
+      } else if (coinCheckoutState.maxRedeemable <= 0) {
+        if (infoEl) infoEl.textContent = 'Số dư: ' + formatVndCoins(coinCheckoutState.balance) + ' Book Coins';
+        if (noteEl) {
+          noteEl.textContent = 'Đơn hàng chưa đủ điều kiện áp dụng Book Coins (sau giảm phải còn ít nhất 1.000 đ).';
+          noteEl.style.display = 'block';
+        }
+        if (rowEl) rowEl.style.display = 'none';
+      } else {
+        if (infoEl) {
+          infoEl.textContent = 'Số dư: ' + formatVndCoins(coinCheckoutState.balance)
+            + ' Book Coins • Tối đa: ' + formatVndCoins(coinCheckoutState.maxRedeemable) + ' Book Coins';
+        }
+        if (noteEl) noteEl.style.display = 'none';
+        if (rowEl) rowEl.style.display = 'block';
+        if (inputEl) {
+          inputEl.max = String(coinCheckoutState.maxRedeemable);
+          inputEl.value = '0';
+        }
+        if (maxHintEl) maxHintEl.textContent = formatVndCoins(coinCheckoutState.maxRedeemable);
+      }
+      updateCheckoutMoneySummary();
+    })
+    .catch(function() {
+      if (infoEl) infoEl.textContent = '';
+    });
 }
 </script>
 </body>

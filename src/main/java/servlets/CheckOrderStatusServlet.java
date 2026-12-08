@@ -71,13 +71,15 @@ public class CheckOrderStatusServlet extends HttpServlet {
             boolean isPaid = OrderStatus.CONFIRMED.name().equals(status) ||
                              OrderStatus.SHIPPING.name().equals(status) ||
                              OrderStatus.COMPLETED.name().equals(status);
+            boolean isExpired = OrderStatus.EXPIRED.name().equals(status);
 
             String json = String.format(
-                    "{\"error\":0,\"orderCode\":%s,\"orderId\":\"%s\",\"status\":\"%s\",\"isPaid\":%b,\"totalAmount\":%.2f}",
+                    "{\"error\":0,\"orderCode\":%s,\"orderId\":\"%s\",\"status\":\"%s\",\"isPaid\":%b,\"isExpired\":%b,\"totalAmount\":%.2f}",
                     order.getOrderCode() != null ? order.getOrderCode() : 0,
                     escape(order.getOrderId()),
                     escape(status),
                     isPaid,
+                    isExpired,
                     order.getTotalAmount()
             );
 

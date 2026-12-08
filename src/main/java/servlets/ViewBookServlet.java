@@ -2,7 +2,10 @@ package servlets;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -12,9 +15,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import com.bittercode.model.Book;
+import com.bittercode.model.UsedBook;
 import com.bittercode.model.UserRole;
 import com.bittercode.service.BookService;
+import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.impl.BookServiceImpl;
+import com.bittercode.service.impl.ConsignmentServiceImpl;
 import com.bittercode.util.StoreUtil;
 
 import java.util.logging.Level;
@@ -24,6 +30,7 @@ public class ViewBookServlet extends HttpServlet {
 
 
     BookService bookService = new BookServiceImpl();
+    ConsignmentService consignmentService = new ConsignmentServiceImpl();
 
     private static final String[] COVER_COLORS = {
         "#047857", // vibrant emerald
@@ -66,6 +73,16 @@ public class ViewBookServlet extends HttpServlet {
             int totalPages = Math.max(1, (int) Math.ceil((double) totalBooks / pageSize));
             page = Math.min(page, totalPages);
             List<Book> books = bookService.getBooksByCategory(category, page, pageSize);
+            Map<String, UsedBook> listedUsedMap = Collections.emptyMap();
+            if (books != null && !books.isEmpty()) {
+                List<String> barcodes = new ArrayList<>(books.size());
+                for (Book b : books) {
+                    if (b.getBarcode() != null) {
+                        barcodes.add(b.getBarcode());
+                    }
+                }
+                listedUsedMap = consignmentService.findListedByBarcodes(barcodes);
+            }
 
             // Select matching header based on logged in role
             String homeHeader = StoreUtil.isLoggedIn(UserRole.SELLER, req.getSession()) ? "SellerHome.html" : "CustomerHome.html";
@@ -76,6 +93,10 @@ public class ViewBookServlet extends HttpServlet {
 
             // Set Available Books tab as active and render cart count badge
             StoreUtil.setActiveTab(pw, "books", session);
+            String cartNotice = (String) session.getAttribute("cartNotice");
+            if (cartNotice != null) {
+                session.removeAttribute("cartNotice");
+            }
 
             // Featured Book data (spotlight the first book if available)
             String featuredTitle = "The Last Thing He Told Me";
@@ -91,6 +112,10 @@ public class ViewBookServlet extends HttpServlet {
             pw.println("<main class=\"bookshelf-canvas\" style=\"padding-top:20px;\">");
             pw.println("  <section class=\"bookshelf-board\" aria-label=\"Online Book Store Shelves\">");
             pw.println("    <div class=\"bookshelf-stage\">");
+            if (cartNotice != null && !cartNotice.trim().isEmpty()) {
+                pw.println("      <div class='alert alert-warning text-center' style='border-radius:12px; margin-bottom:18px; font-weight:600;'>"
+                        + escapeHtml(cartNotice) + "</div>");
+            }
 
             // --- Upper Shelf (Hero / Featured / Author / Audio Player) ---
             pw.println("      <section class=\"top-shelf\">");
@@ -146,7 +171,7 @@ public class ViewBookServlet extends HttpServlet {
 
             if (books != null && !books.isEmpty()) {
                 for (Book book : books) {
-                    pw.println(this.addBookToCard(session, book));
+                    pw.println(this.addBookToCard(session, book, listedUsedMap.get(book.getBarcode())));
                 }
             } else {
                 pw.println("<p style='grid-column: 1/-1; padding: 40px; text-align: center; color: var(--text-secondary);'>Hiện chưa có cuốn sách nào trong danh mục.</p>");
@@ -233,8 +258,15 @@ public class ViewBookServlet extends HttpServlet {
     }
 
     public String addBookToCard(HttpSession session, Book book) {
+        return addBookToCard(session, book, null);
+    }
+
+    public String addBookToCard(HttpSession session, Book book, UsedBook usedBook) {
         String bCode = book.getBarcode();
+        String safeBarcode = escapeHtml(bCode);
         int bQty = book.getQuantity();
+        boolean isUsedBook = usedBook != null;
+        int maxAllowed = isUsedBook ? Math.min(1, bQty) : bQty;
         String bookColor = getBookColor(bCode);
 
         // Quantity of current book in cart
@@ -242,25 +274,32 @@ public class ViewBookServlet extends HttpServlet {
         if (session.getAttribute("qty_" + bCode) != null) {
             cartItemQty = (int) session.getAttribute("qty_" + bCode);
         }
+        if (isUsedBook && cartItemQty > 1) {
+            cartItemQty = 1;
+            session.setAttribute("qty_" + bCode, 1);
+        }
 
         // Button / Stepper to add/remove item from cart
         String button = "";
         if (bQty > 0) {
             if (cartItemQty == 0) {
                 button = "<form action=\"viewbook\" method=\"post\" style='margin:0;'>"
-                        + "<input type='hidden' name='selectedBookId' value='" + bCode + "'>"
-                        + "<input type='hidden' name='qty_" + bCode + "' value='1'/>"
+                        + "<input type='hidden' name='selectedBookId' value='" + safeBarcode + "'>"
+                        + "<input type='hidden' name='qty_" + safeBarcode + "' value='1'/>"
                         + "<button type='submit' class=\"btn-pill-buy\" name='addToCart'>Chọn mua</button>"
                         + "</form>";
             } else {
+                String plusDisabled = (isUsedBook && cartItemQty >= 1)
+                        ? " disabled title=\"Sách cũ ký gửi chỉ có tối đa 1 cuốn\""
+                        : " title=\"Thêm một\"";
                 button = "<form method='post' action='viewbook' class='cart-stepper'>"
                         + "<button type='submit' name='removeFromCart' class=\"stepper-btn minus\" title=\"Bớt một\">&minus;</button>"
-                        + "<input type='hidden' name='selectedBookId' value='" + bCode + "'/>"
+                        + "<input type='hidden' name='selectedBookId' value='" + safeBarcode + "'/>"
                         + "<label class='stepper-quantity-field' title='Nhập số lượng rồi nhấn Enter hoặc rời khỏi ô'>"
-                        + "<span>SL</span><input type='number' name='quantity' class='stepper-qty-input' value='" + cartItemQty + "' min='1' max='" + bQty + "' inputmode='numeric' aria-label='Số lượng " + escapeHtml(book.getName()) + "' onkeydown=\"if(event.key==='Enter'){event.preventDefault();this.form.requestSubmit(this.form.querySelector('.quantity-update'));}\" onblur=\"this.form.requestSubmit(this.form.querySelector('.quantity-update'));\">"
+                        + "<span>SL</span><input type='number' name='quantity' class='stepper-qty-input' value='" + cartItemQty + "' min='1' max='" + maxAllowed + "' inputmode='numeric' aria-label='Số lượng " + escapeHtml(book.getName()) + "' onkeydown=\"if(event.key==='Enter'){event.preventDefault();this.form.requestSubmit(this.form.querySelector('.quantity-update'));}\" onblur=\"this.form.requestSubmit(this.form.querySelector('.quantity-update'));\">"
                         + "</label>"
                         + "<button type='submit' name='setQuantity' class=\"quantity-update\" hidden aria-label=\"Cập nhật số lượng\"></button>"
-                        + "<button type='submit' name='addToCart' class=\"stepper-btn plus\" title=\"Thêm một\">&plus;</button>"
+                        + "<button type='submit' name='addToCart' class=\"stepper-btn plus\"" + plusDisabled + ">&plus;</button>"
                         + "</form>";
             }
         } else {
@@ -268,10 +307,13 @@ public class ViewBookServlet extends HttpServlet {
         }
 
         String[] kickers = {"BÁN CHẠY", "MỚI NHẤT", "GỢI Ý", "NỔI BẬT", "ĐẶC SẮC"};
-        String kicker = kickers[Math.abs(bCode.hashCode()) % kickers.length];
+        String kicker = isUsedBook ? "SÁCH CŨ" : kickers[Math.abs(bCode.hashCode()) % kickers.length];
+        String usedBadge = isUsedBook
+                ? "    <div style=\"margin-bottom:4px;\"><span style=\"display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fde68a; border-radius:999px; font-size:0.74rem; font-weight:700; padding:2px 9px;\">Sách cũ &middot; " + usedBook.getConditionPercent() + "%</span></div>"
+                : "";
 
         return "<article class=\"book-listing\">"
-                + "  <a href=\"book-detail?barcode=" + bCode + "\" style=\"text-decoration:none; color:inherit;\">"
+                + "  <a href=\"book-detail?barcode=" + safeBarcode + "\" style=\"text-decoration:none; color:inherit;\">"
                 + "  <div class=\"book-standing-3d\" style=\"--book-color:" + bookColor + "\">"
                 + "    <div class=\"book-sheen-glare\"></div>"
                 + "    <span class=\"book-kicker\">" + kicker + "</span>"
@@ -284,11 +326,12 @@ public class ViewBookServlet extends HttpServlet {
                 + "      <div class=\"stars\">&#9733;&#9733;&#9733;&#9733;&#9733;</div>"
                 + "      <span class=\"badge-tag-star\" style=\"font-size:0.62rem; padding:1px 6px;\">4.9</span>"
                 + "    </div>"
-                + "    <h3 title=\"" + escapeHtml(book.getName()) + "\"><a href=\"book-detail?barcode=" + bCode + "\" style=\"text-decoration:none; color:inherit;\">" + escapeHtml(book.getName()) + "</a></h3>"
+                + usedBadge
+                + "    <h3 title=\"" + escapeHtml(book.getName()) + "\"><a href=\"book-detail?barcode=" + safeBarcode + "\" style=\"text-decoration:none; color:inherit;\">" + escapeHtml(book.getName()) + "</a></h3>"
                 + "    <p class=\"author-text\">" + escapeHtml(book.getAuthor()) + "</p>"
                 + "    <div class=\"price-tag\">" + StoreUtil.formatPrice(book.getPrice()) + "</div>"
                 + button
-                + "    <a href=\"book-detail?barcode=" + bCode + "\" class=\"btn-pill-buy\" style=\"margin-top:8px; font-size:0.8rem; padding:6px 14px;\">&#128214; Xem chi ti&#7871;t</a>"
+                + "    <a href=\"book-detail?barcode=" + safeBarcode + "\" class=\"btn-pill-buy\" style=\"margin-top:8px; font-size:0.8rem; padding:6px 14px;\">&#128214; Xem chi ti&#7871;t</a>"
                 + "  </div>"
                 + "</article>";
     }

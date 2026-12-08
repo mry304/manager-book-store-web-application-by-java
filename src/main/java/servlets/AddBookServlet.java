@@ -19,12 +19,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import com.bittercode.constant.BookStoreConstants;
+import com.bittercode.constant.BookCoinPolicy;
 import com.bittercode.constant.db.BooksDBConstants;
 import com.bittercode.model.Book;
 import com.bittercode.model.UserRole;
 import com.bittercode.service.BookService;
 import com.bittercode.service.impl.BookServiceImpl;
 import com.bittercode.util.StoreUtil;
+import com.bittercode.util.UploadConfig;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -76,11 +78,12 @@ public class AddBookServlet extends HttpServlet {
         // Single book flow
         String bName = req.getParameter(BooksDBConstants.COLUMN_NAME);
         if (bName == null || bName.trim().isEmpty()) {
-            showAddBookForm(pw);
+            showAddBookForm(pw, req.getContextPath(), req.getParameter(BooksDBConstants.COLUMN_IMAGE_URL));
             pw.println("    </div></div></main>");
             return;
         }
 
+        List<String> savedCoverImages = new ArrayList<>();
         try {
             String uniqueID = UUID.randomUUID().toString();
             String bCode = uniqueID;
@@ -93,7 +96,7 @@ public class AddBookServlet extends HttpServlet {
 
             if (bPrice <= 0 || bQty < 0) {
                 pw.println("<div class='alert alert-danger text-center' style='border-radius:12px; margin-bottom:24px;'>Đơn giá và số lượng phải lớn hơn 0!</div>");
-                showAddBookForm(pw);
+                showAddBookForm(pw, req.getContextPath(), req.getParameter(BooksDBConstants.COLUMN_IMAGE_URL));
                 pw.println("    </div></div></main>");
                 return;
             }
@@ -102,6 +105,10 @@ public class AddBookServlet extends HttpServlet {
             String bPublisher = req.getParameter("publisher");
             String bImageUrl = req.getParameter("image_url");
             String bDescription = req.getParameter("description");
+            savedCoverImages = UploadConfig.saveValidatedConsignmentImages(req.getParts(), "coverImage", false);
+            if (!savedCoverImages.isEmpty()) {
+                bImageUrl = BookCoinPolicy.CONSIGNMENT_IMAGE_URL_PREFIX + savedCoverImages.get(0);
+            }
             book.setPublisher(bPublisher != null ? bPublisher.trim() : null);
             book.setImageUrl(bImageUrl != null ? bImageUrl.trim() : null);
             book.setDescription(bDescription != null ? bDescription.trim() : null);
@@ -111,16 +118,19 @@ public class AddBookServlet extends HttpServlet {
                 pw.println("<div class='alert alert-success text-center' style='border-radius:12px; margin-bottom:24px;'>Đã thêm sách \"" + escapeHtml(bName) + "\" vào kho thành công!</div>");
                 pw.println("<div class='text-center'><a href='storebooks' class='nav-pill-btn' style='background:var(--accent-primary); color:#fff; border-color:var(--accent-primary);'>&larr; Xem Kho Sách</a> <a href='addbook' class='nav-pill-btn' style='margin-left:12px;'>+ Thêm Cuốn Sách Khác</a></div>");
             } else {
+                UploadConfig.deleteSavedFilesQuietly(savedCoverImages);
                 pw.println("<div class='alert alert-danger text-center' style='border-radius:12px; margin-bottom:24px;'>Thêm sách thất bại. Vui lòng kiểm tra lại các trường thông tin!</div>");
-                showAddBookForm(pw);
+                showAddBookForm(pw, req.getContextPath(), req.getParameter(BooksDBConstants.COLUMN_IMAGE_URL));
             }
         } catch (NumberFormatException nfe) {
+            UploadConfig.deleteSavedFilesQuietly(savedCoverImages);
             pw.println("<div class='alert alert-danger text-center' style='border-radius:12px; margin-bottom:24px;'>Đơn giá hoặc số lượng không hợp lệ. Vui lòng nhập số chính xác!</div>");
-            showAddBookForm(pw);
+            showAddBookForm(pw, req.getContextPath(), req.getParameter(BooksDBConstants.COLUMN_IMAGE_URL));
         } catch (Exception e) {
+            UploadConfig.deleteSavedFilesQuietly(savedCoverImages);
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
             pw.println("<div class='alert alert-danger text-center' style='border-radius:12px; margin-bottom:24px;'>Đã xảy ra lỗi khi thêm sách. Vui lòng thử lại!</div>");
-            showAddBookForm(pw);
+            showAddBookForm(pw, req.getContextPath(), req.getParameter(BooksDBConstants.COLUMN_IMAGE_URL));
         }
         pw.println("    </div></div></main>");
     }
@@ -271,11 +281,15 @@ public class AddBookServlet extends HttpServlet {
     }
 
     private static void showAddBookForm(PrintWriter pw) {
+        showAddBookForm(pw, "", null);
+    }
+
+    private static void showAddBookForm(PrintWriter pw, String contextPath, String imageUrl) {
         String form = "<header class=\"bookshelf-page-header\" style=\"text-align:center;\">\r\n"
                 + "      <h1>Thêm Sách Mới</h1>\r\n"
                 + "      <p>Nhập thông tin chi tiết đầu sách để bổ sung vào kho hàng</p>\r\n"
                 + "    </header>\r\n"
-                + "    <form action=\"addbook\" method=\"post\">\r\n"
+                + "    <form action=\"addbook\" method=\"post\" enctype=\"multipart/form-data\">\r\n"
                 + "      <input type=\"hidden\" name=\"action\" value=\"single\">\r\n"
                 + "      <div class=\"bookshelf-input-group\">\r\n"
                 + "        <label for=\"bookName\">Tựa sách</label>\r\n"
@@ -298,16 +312,14 @@ public class AddBookServlet extends HttpServlet {
                 + "        <input type=\"text\" name=\"publisher\" id=\"bookPublisher\" placeholder=\"V&iacute; d&#7909;: NXB Kim &#272;&#7891;ng\">\r\n"
                 + "      </div>\r\n"
                 + "      <div class=\"bookshelf-input-group\">\r\n"
-                + "        <label for=\"bookImageUrl\">URL &#7842;nh b&igrave;a</label>\r\n"
-                + "        <input type=\"text\" name=\"image_url\" id=\"bookImageUrl\" placeholder=\"https://example.com/anh-bia.jpg\">\r\n"
-                + "      </div>\r\n"
-                + "      <div class=\"bookshelf-input-group\">\r\n"
                 + "        <label for=\"bookDescription\">M&ocirc; t&#7843; chi ti&#7871;t</label>\r\n"
                 + "        <textarea name=\"description\" id=\"bookDescription\" rows=\"4\" placeholder=\"Nh&#7853;p m&ocirc; t&#7843; n&#7897;i dung s&aacute;ch...\" style=\"width:100%; padding:12px 16px; border:1px solid #cbd5e1; border-radius:12px; font-family:inherit; font-size:0.95rem; resize:vertical;\"></textarea>\r\n"
-                + "      </div>\r\n"
-                + "      <button class=\"btn-pill-buy\" type=\"submit\" style=\"margin-top:12px; width:100%; padding:13px 24px; font-size:1rem; font-weight:700;\">+ Thêm Vào Kho Hàng</button>\r\n"
-                + "    </form>\r\n"
-                + "\r\n"
+                + "      </div>\r\n";
+        pw.print(form);
+        BookImageForm.render(pw, imageUrl, contextPath, false);
+        pw.println("      <button class=\"btn-pill-buy\" type=\"submit\" style=\"margin-top:12px; width:100%; padding:13px 24px; font-size:1rem; font-weight:700;\">+ Thêm Vào Kho Hàng</button>");
+        pw.println("    </form>");
+        pw.println("\r\n"
                 + "    <div style=\"display:flex; align-items:center; margin: 32px 0 24px 0;\">\r\n"
                 + "      <div style=\"flex:1; height:1px; background:var(--border-subtle, #e2e8f0);\"></div>\r\n"
                 + "      <span style=\"padding: 0 16px; font-weight:700; color:var(--text-subtle, #64748b); font-size:0.85rem; text-transform:uppercase; letter-spacing:0.05em;\">HOẶC IMPORT TỪ FILE</span>\r\n"
@@ -341,8 +353,7 @@ public class AddBookServlet extends HttpServlet {
                 + "          ⚡ Tải Lên & Nhập Kho Hàng Loạt\r\n"
                 + "        </button>\r\n"
                 + "      </form>\r\n"
-                + "    </div>\r\n";
-        pw.println(form);
+                + "    </div>\r\n");
     }
 
     private static String escapeHtml(String input) {

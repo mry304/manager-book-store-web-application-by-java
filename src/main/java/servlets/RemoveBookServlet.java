@@ -15,7 +15,9 @@ import com.bittercode.constant.ResponseCode;
 import com.bittercode.model.Book;
 import com.bittercode.model.UserRole;
 import com.bittercode.service.BookService;
+import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.impl.BookServiceImpl;
+import com.bittercode.service.impl.ConsignmentServiceImpl;
 import com.bittercode.util.StoreUtil;
 
 import java.util.logging.Level;
@@ -25,6 +27,7 @@ public class RemoveBookServlet extends HttpServlet {
 
 
     BookService bookService = new BookServiceImpl();
+    ConsignmentService consignmentService = new ConsignmentServiceImpl();
 
     public void service(HttpServletRequest req, HttpServletResponse res) throws IOException, ServletException {
         req.setCharacterEncoding("UTF-8");
@@ -42,13 +45,20 @@ public class RemoveBookServlet extends HttpServlet {
             String alertHtml = "";
 
             if (bookId != null && !bookId.trim().isEmpty()) {
-                String responseCode = bookService.deleteBookById(bookId.trim());
-                if (ResponseCode.SUCCESS.name().equalsIgnoreCase(responseCode)) {
-                    alertHtml = "<div class='alert alert-success text-center' style='border-radius:12px; margin-bottom:20px;'>"
-                            + "<strong>Thành công!</strong> Cuốn sách có mã vạch <code>" + bookId.trim() + "</code> đã được gỡ bỏ khỏi kho sách.</div>";
+                String trimmedBookId = bookId.trim();
+                if (consignmentService.isConsignedBookBarcode(trimmedBookId)) {
+                    alertHtml = "<div class='alert alert-warning text-center' style='border-radius:12px; margin-bottom:20px;'>"
+                            + "Sách ký gửi được quản lý ở mục Duyệt ký gửi. "
+                            + "<a href='admin-consignments' style='font-weight:700; color:inherit; text-decoration:underline;'>Mở Duyệt ký gửi</a></div>";
                 } else {
-                    alertHtml = "<div class='alert alert-danger text-center' style='border-radius:12px; margin-bottom:20px;'>"
-                            + "<strong>Lỗi:</strong> Không thể xóa cuốn sách. (Đầu sách này có thể đang liên kết với các đơn hàng đã đặt).</div>";
+                    String responseCode = bookService.deleteBookById(trimmedBookId);
+                    if (ResponseCode.SUCCESS.name().equalsIgnoreCase(responseCode)) {
+                        alertHtml = "<div class='alert alert-success text-center' style='border-radius:12px; margin-bottom:20px;'>"
+                                + "<strong>Thành công!</strong> Cuốn sách có mã vạch <code>" + StoreUtil.escapeHtml(trimmedBookId) + "</code> đã được gỡ bỏ khỏi kho sách.</div>";
+                    } else {
+                        alertHtml = "<div class='alert alert-danger text-center' style='border-radius:12px; margin-bottom:20px;'>"
+                                + "<strong>Lỗi:</strong> Không thể xóa cuốn sách. (Đầu sách này có thể đang liên kết với các đơn hàng đã đặt).</div>";
+                    }
                 }
             }
 

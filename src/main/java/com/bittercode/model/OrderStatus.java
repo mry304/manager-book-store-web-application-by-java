@@ -5,7 +5,8 @@ public enum OrderStatus {
     CONFIRMED("Đã xác nhận", "badge-order-confirmed"),
     SHIPPING("Đang giao hàng", "badge-order-shipping"),
     COMPLETED("Hoàn thành", "badge-order-completed"),
-    CANCELLED("Đã hủy", "badge-order-cancelled");
+    CANCELLED("Đã hủy", "badge-order-cancelled"),
+    EXPIRED("Hết hạn thanh toán", "badge-order-expired");
 
     private final String displayName;
     private final String badgeClass;

@@ -172,6 +172,12 @@
                     <span class="summary-label">Phương thức thanh toán:</span>
                     <span class="summary-value"><%= order != null && order.getPaymentMethod() != null ? order.getPaymentMethod() : "Mã VietQR (PayOS)" %></span>
                 </div>
+                <% if (order != null && order.getCoinsUsed() > 0) { %>
+                <div class="summary-line">
+                    <span class="summary-label">Giảm bằng Book Coins:</span>
+                    <span class="summary-value" style="color:#15803d;">-<%= NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).format(order.getCoinsUsed()) %> đ</span>
+                </div>
+                <% } %>
                 <div class="summary-line">
                     <span class="summary-label">Tổng thanh toán:</span>
                     <span class="summary-value" style="font-size:1.15rem; color:#b97831;"><%= formattedTotal %></span>

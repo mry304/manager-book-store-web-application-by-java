@@ -18,7 +18,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import com.bittercode.constant.BookCoinPolicy;
 import com.bittercode.model.Cart;
+import com.bittercode.model.Order;
+import com.bittercode.model.StoreException;
 import com.bittercode.model.UserRole;
 import com.bittercode.service.OrderService;
 import com.bittercode.service.impl.OrderServiceImpl;
@@ -86,8 +89,8 @@ public class CreateQRPaymentServlet extends HttpServlet {
         String toWardCode  = trim(req.getParameter("toWardCode"));
 
         if (fullName.length() < 2 || email.isEmpty() || address.length() < 5) {
-            res.sendRedirect(req.getContextPath() + "/checkout?error=" +
-                    URLEncoder.encode("Vui lòng điền đầy đủ họ tên, email và địa chỉ nhận hàng.", StandardCharsets.UTF_8));
+            ConsignmentServletHelper.redirectToCheckoutWithError(req, res,
+                    "Vui lòng điền đầy đủ họ tên, email và địa chỉ nhận hàng.");
             return;
         }
 
@@ -97,13 +100,11 @@ public class CreateQRPaymentServlet extends HttpServlet {
         if (!city.isEmpty())  shippingAddress += ", " + city;
         if (!zip.isEmpty())   shippingAddress += " (Mã bưu điện: " + zip + ")";
 
-        // 2. Tính tổng tiền
-        double totalAmount = 0.0;
+        // 2. Tính tổng tiền hàng từ giỏ (chưa trừ coin)
+        double goodsTotal = 0.0;
         for (Cart c : cartItems) {
-            totalAmount += c.getBook().getPrice() * c.getQuantity();
+            goodsTotal += c.getBook().getPrice() * c.getQuantity();
         }
-        // PayOS yêu cầu tối thiểu 1.000 VND
-        int amountInt = Math.max(1000, (int) Math.round(totalAmount));
 
         // 3. Tạo orderCode duy nhất (số nguyên dương, không vượt quá 9007199254740991)
         long orderCode = (System.currentTimeMillis() / 1000L) * 1000L + (long)(Math.random() * 999);
@@ -112,22 +113,33 @@ public class CreateQRPaymentServlet extends HttpServlet {
         String description = "DH" + orderCode;
         if (description.length() > 25) description = description.substring(0, 25);
 
+        String createdOrderId = null;
         try {
-            // 5. Lưu đơn hàng vào DB với trạng thái PENDING
-            String orderId = orderService.createOrderWithCode(username, cartItems, totalAmount,
-                    email, shippingAddress, "Mã VietQR (PayOS)", orderCode);
+            long coinsToUse = ConsignmentServletHelper.parseCoinsToUse(req.getParameter("coinsToUse"));
+
+            // 5. Lưu đơn hàng vào DB với trạng thái PENDING (server tự kiểm tra & trừ Book Coins nếu có)
+            String orderId = orderService.createOrderWithCode(username, cartItems, goodsTotal,
+                    email, shippingAddress, "Mã VietQR (PayOS)", orderCode, coinsToUse);
+            createdOrderId = orderId;
+
+            Order createdOrder = orderService.getOrderById(orderId);
+            double totalAmount = createdOrder != null
+                    ? createdOrder.getTotalAmount()
+                    : Math.max(0.0, goodsTotal - coinsToUse);
+            long coinsUsed = createdOrder != null ? createdOrder.getCoinsUsed() : coinsToUse;
+            // PayOS yêu cầu tối thiểu 1.000 VND trên số tiền sau giảm
+            int amountInt = Math.max(1000, (int) Math.round(totalAmount));
 
             double shippingFee = 0;
             if (toDistrictId != null && !toWardCode.isEmpty() && GHNConfig.isConfigured() && GHNConfig.isOriginConfigured()) {
                 try {
                     int totalQty = cartItems.stream().mapToInt(c -> Math.max(1, c.getQuantity())).sum();
-                    shippingFee = GHNClient.calculateFee(toDistrictId, toWardCode, Math.max(500, totalQty * 500), amountInt).total;
+                    // Giá trị khai báo bảo hiểm GHN dùng tổng tiền hàng TRƯỚC khi giảm Book Coins
+                    shippingFee = GHNClient.calculateFee(toDistrictId, toWardCode,
+                            Math.max(500, totalQty * 500), (int) Math.round(goodsTotal)).total;
                 } catch (Exception ignored) {}
             }
             orderService.saveGHNShippingInfo(orderId, fullName, phone, toProvinceId, toDistrictId, toWardCode, shippingFee);
-
-            // Xóa giỏ hàng sau khi đã đặt
-            StoreUtil.clearUserCart(session, username);
 
             String returnUrl = PayOSConfig.getReturnUrl() + "?orderCode=" + orderCode;
             String cancelUrl = PayOSConfig.getCancelUrl() + "?orderCode=" + orderCode + "&cancel=true";
@@ -140,19 +152,9 @@ public class CreateQRPaymentServlet extends HttpServlet {
 
             // 6. Gọi PayOS REST API trực tiếp (không qua SDK để tránh lỗi checksum)
             if (PayOSConfig.isConfigured()) {
+                HttpURLConnection conn = null;
                 try {
-                    // Xây dựng JSON body
-                    StringBuilder itemsJson = new StringBuilder("[");
-                    for (int i = 0; i < cartItems.size(); i++) {
-                        Cart c = cartItems.get(i);
-                        if (i > 0) itemsJson.append(",");
-                        itemsJson.append("{")
-                                .append("\"name\":\"").append(escapeJson(c.getBook().getName())).append("\",")
-                                .append("\"quantity\":").append(c.getQuantity()).append(",")
-                                .append("\"price\":").append((int) Math.round(c.getBook().getPrice()))
-                                .append("}");
-                    }
-                    itemsJson.append("]");
+                    String itemsJson = buildPayOsItemsJson(orderId, coinsUsed, amountInt, cartItems);
 
                     // Tính chữ ký HMAC-SHA256 (bắt buộc khi gọi API trực tiếp)
                     // PayOS ký theo thứ tự alphabet: amount, cancelUrl, description, orderCode, returnUrl
@@ -162,6 +164,8 @@ public class CreateQRPaymentServlet extends HttpServlet {
                             + "&orderCode=" + orderCode
                             + "&returnUrl=" + returnUrl;
                     String signature = hmacSHA256(signatureData, PayOSConfig.getChecksumKey());
+                    long expiredAt = (System.currentTimeMillis() / 1000L)
+                            + (BookCoinPolicy.PAYMENT_EXPIRY_MINUTES * 60L);
 
                     String jsonBody = "{"
                             + "\"orderCode\":" + orderCode + ","
@@ -170,6 +174,7 @@ public class CreateQRPaymentServlet extends HttpServlet {
                             + "\"buyerName\":\"" + escapeJson(fullName) + "\","
                             + "\"buyerEmail\":\"" + escapeJson(email) + "\","
                             + "\"items\":" + itemsJson + ","
+                            + "\"expiredAt\":" + expiredAt + ","
                             + "\"returnUrl\":\"" + escapeJson(returnUrl) + "\","
                             + "\"cancelUrl\":\"" + escapeJson(cancelUrl) + "\","
                             + "\"signature\":\"" + signature + "\""
@@ -177,7 +182,7 @@ public class CreateQRPaymentServlet extends HttpServlet {
 
                     // Gửi HTTP POST
                     URL url = new URL(PAYOS_API_URL);
-                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("POST");
                     conn.setRequestProperty("Content-Type", "application/json");
                     conn.setRequestProperty("x-client-id", PayOSConfig.getClientId());
@@ -193,10 +198,7 @@ public class CreateQRPaymentServlet extends HttpServlet {
                     int httpCode = conn.getResponseCode();
                     InputStream is = (httpCode >= 200 && httpCode < 300)
                             ? conn.getInputStream() : conn.getErrorStream();
-                    String rawResponse = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-
-                    System.out.println("[PayOS-DIRECT] HTTP Status: " + httpCode);
-                    System.out.println("[PayOS-DIRECT] Response: " + rawResponse);
+                    String rawResponse = (is != null) ? new String(is.readAllBytes(), StandardCharsets.UTF_8) : "";
 
                     // Parse JSON response
                     JsonNode root = MAPPER.readTree(rawResponse);
@@ -209,28 +211,29 @@ public class CreateQRPaymentServlet extends HttpServlet {
                         accountNumber = data.path("accountNumber").asText("");
                         accountName   = data.path("accountName").asText("");
                         bin           = data.path("bin").asText("");
-
-                        System.out.println("[PayOS-DIRECT] ✅ SUCCESS!");
-                        System.out.println("[PayOS-DIRECT] accountNumber = " + accountNumber);
-                        System.out.println("[PayOS-DIRECT] accountName   = " + accountName);
-                        System.out.println("[PayOS-DIRECT] bin           = " + bin);
-                        System.out.println("[PayOS-DIRECT] checkoutUrl   = " + checkoutUrl);
+                        if (qrCode == null || qrCode.trim().isEmpty()) {
+                            throw new StoreException("PayOS không trả về mã QR thanh toán.");
+                        }
                     } else {
                         String desc2 = root.path("desc").asText("unknown");
-                        LOGGER.warning("[PayOS-DIRECT] ❌ API Error code=" + code + " desc=" + desc2);
-                        LOGGER.warning("[PayOS-DIRECT] Full response: " + rawResponse);
+                        LOGGER.warning("[PayOS-DIRECT] API Error code=" + code + " desc=" + desc2);
+                        throw new StoreException("Không tạo được liên kết thanh toán PayOS (" + desc2 + ").");
                     }
-
-                    conn.disconnect();
+                } catch (StoreException se) {
+                    throw se;
                 } catch (Exception apiEx) {
-                    LOGGER.warning("[PayOS-DIRECT] Exception calling PayOS API: " + apiEx.getMessage());
-                    apiEx.printStackTrace();
+                    LOGGER.log(Level.WARNING, "[PayOS-DIRECT] Exception calling PayOS API", apiEx);
+                    throw new StoreException("Không tạo được liên kết thanh toán PayOS, vui lòng thử lại sau.");
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
                 }
             }
 
-            // 7. Fallback nếu PayOS thất bại
+            // 7. Fallback chỉ dùng khi PayOS chưa cấu hình trong môi trường dev
             if (qrCode == null || qrCode.trim().isEmpty()) {
-                LOGGER.warning("[PayOS-DIRECT] FALLBACK activated — dùng VietQR tĩnh.");
+                LOGGER.warning("[PayOS-DIRECT] PayOS chưa cấu hình — dùng VietQR tĩnh.");
                 String defaultBankBin   = "970422"; // MB Bank
                 String defaultAccountNo = "0888999888";
                 String defaultAccName   = "CONG TY SACH BOOKS";
@@ -244,8 +247,13 @@ public class CreateQRPaymentServlet extends HttpServlet {
                 bin           = defaultBankBin;
             }
 
+            // Chỉ xóa giỏ hàng SAU KHI đã tạo liên kết thanh toán thành công
+            StoreUtil.clearUserCart(session, username);
+
             req.setAttribute("orderCode",       orderCode);
             req.setAttribute("orderId",         orderId);
+            req.setAttribute("goodsTotal",      goodsTotal);
+            req.setAttribute("coinsUsed",       coinsUsed);
             req.setAttribute("totalAmount",     totalAmount);
             req.setAttribute("qrCode",          qrCode);
             req.setAttribute("checkoutUrl",     checkoutUrl);
@@ -259,11 +267,54 @@ public class CreateQRPaymentServlet extends HttpServlet {
             RequestDispatcher rd = req.getRequestDispatcher("payment-checkout.jsp");
             rd.forward(req, res);
 
+        } catch (StoreException se) {
+            cancelOrphanOrderQuietly(createdOrderId);
+            LOGGER.log(Level.WARNING, "CreateQRPayment blocked code=" + se.getErrorCode() + ": " + se.getErrorMessage());
+            ConsignmentServletHelper.redirectToCheckoutWithError(req, res, se.getErrorMessage());
         } catch (Exception e) {
+            cancelOrphanOrderQuietly(createdOrderId);
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
-            res.sendRedirect(req.getContextPath() + "/checkout?error=" +
-                    URLEncoder.encode("Có lỗi xảy ra khi tạo giao dịch: " + e.getMessage(), StandardCharsets.UTF_8));
+            ConsignmentServletHelper.redirectToCheckoutWithError(req, res,
+                    "Không tạo được liên kết thanh toán, vui lòng thử lại sau.");
         }
+    }
+
+    private void cancelOrphanOrderQuietly(String orderId) {
+        if (orderId == null || orderId.trim().isEmpty()) {
+            return;
+        }
+        try {
+            orderService.cancelOrderBySystem(orderId, "Không tạo được liên kết thanh toán");
+        } catch (Exception cancelEx) {
+            LOGGER.log(Level.SEVERE, "Failed to cancel orphan PayOS order " + orderId, cancelEx);
+        }
+    }
+
+    /**
+     * Xây dựng mảng JSON items gửi PayOS.
+     * Khi đơn dùng Book Coins (> 0), gom thành đúng 1 dòng tổng để khớp số tiền amount sau giảm.
+     */
+    public static String buildPayOsItemsJson(String orderId, long coinsUsed, int amountInt, List<Cart> cartItems) {
+        StringBuilder itemsJson = new StringBuilder("[");
+        if (coinsUsed > 0) {
+            itemsJson.append("{")
+                    .append("\"name\":\"").append(escapeJson("Đơn hàng " + (orderId != null ? orderId : ""))).append("\",")
+                    .append("\"quantity\":1,")
+                    .append("\"price\":").append(amountInt)
+                    .append("}");
+        } else if (cartItems != null) {
+            for (int i = 0; i < cartItems.size(); i++) {
+                Cart c = cartItems.get(i);
+                if (i > 0) itemsJson.append(",");
+                itemsJson.append("{")
+                        .append("\"name\":\"").append(escapeJson(c.getBook().getName())).append("\",")
+                        .append("\"quantity\":").append(c.getQuantity()).append(",")
+                        .append("\"price\":").append((int) Math.round(c.getBook().getPrice()))
+                        .append("}");
+            }
+        }
+        itemsJson.append("]");
+        return itemsJson.toString();
     }
 
     private String trim(String value) {
@@ -271,7 +322,7 @@ public class CreateQRPaymentServlet extends HttpServlet {
     }
 
     /** Escape ký tự đặc biệt trong JSON string */
-    private String escapeJson(String s) {
+    private static String escapeJson(String s) {
         if (s == null) return "";
         return s.replace("\\", "\\\\")
                 .replace("\"", "\\\"")

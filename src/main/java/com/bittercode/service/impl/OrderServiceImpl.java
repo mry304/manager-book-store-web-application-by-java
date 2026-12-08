@@ -7,25 +7,43 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.bittercode.constant.BookCoinPolicy;
 import com.bittercode.constant.ResponseCode;
+import com.bittercode.constant.db.BooksDBConstants;
+import com.bittercode.constant.db.ConsignmentDBConstants;
+import com.bittercode.constant.db.UsersDBConstants;
 import com.bittercode.model.Cart;
+import com.bittercode.model.ConsignmentStatus;
 import com.bittercode.model.Order;
 import com.bittercode.model.OrderDetail;
 import com.bittercode.model.OrderStatus;
 import com.bittercode.model.StoreException;
+import com.bittercode.service.AdminNotificationService;
+import com.bittercode.service.BookCoinService;
+import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.OrderService;
+import com.bittercode.service.impl.AdminNotificationServiceImpl;
 import com.bittercode.util.DBUtil;
 import com.bittercode.util.GHNClient;
 import com.bittercode.util.OrderEmailService;
+import com.bittercode.util.PayOSConfig;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
 public class OrderServiceImpl implements OrderService {
     private static final Logger LOGGER = Logger.getLogger(OrderServiceImpl.class.getName());
+    private static final AtomicInteger ORDER_SEQ = new AtomicInteger(0);
 
     private static volatile boolean orderCodeChecked = false;
     private static volatile boolean ghnSchemaChecked = false;
+    private final ConsignmentService consignmentService = new ConsignmentServiceImpl();
+    private final BookCoinService bookCoinService = new BookCoinServiceImpl();
+    private final AdminNotificationService adminNotificationService = new AdminNotificationServiceImpl();
 
     private void ensureGhnSchema(Connection con) {
         if (ghnSchemaChecked) return;
@@ -82,8 +100,18 @@ public class OrderServiceImpl implements OrderService {
     public String createOrderWithCode(String username, List<Cart> cartItems, double totalAmount,
                                       String shippingEmail, String shippingAddress, String paymentMethod,
                                       long orderCode) throws StoreException {
-        String insertOrderQuery = "INSERT INTO orders (order_id, order_code, username, total_amount, status, shipping_email, shipping_address, payment_method) " +
-                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        return createOrderWithCode(username, cartItems, totalAmount, shippingEmail, shippingAddress, paymentMethod, orderCode, 0L);
+    }
+
+    @Override
+    public String createOrderWithCode(String username, List<Cart> cartItems, double totalAmount,
+                                      String shippingEmail, String shippingAddress, String paymentMethod,
+                                      long orderCode, long coinsToUse) throws StoreException {
+        if (coinsToUse < 0) {
+            throw new StoreException(400, BookCoinPolicy.ERR_VALIDATION, "Số Book Coins sử dụng không được âm.");
+        }
+        String insertOrderQuery = "INSERT INTO orders (order_id, order_code, username, total_amount, coins_used, status, shipping_email, shipping_address, payment_method) " +
+                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String insertDetailQuery = "INSERT INTO order_details (order_id, book_barcode, quantity, amount) VALUES (?, ?, ?, ?)";
 
         try (Connection con = DBUtil.getConnection()) {
@@ -93,15 +121,19 @@ public class OrderServiceImpl implements OrderService {
             try {
                 con.setAutoCommit(false);
 
+                consignmentService.assertUsedBooksPurchasable(con, validUsername, toPurchaseLines(cartItems));
+                CoinOrderCalculation coinCalc = prepareCoinRedemption(con, validUsername, cartItems, totalAmount, coinsToUse);
+
                 try (PreparedStatement psOrder = con.prepareStatement(insertOrderQuery)) {
                     psOrder.setString(1, orderId);
                     psOrder.setLong(2, orderCode);
                     psOrder.setString(3, validUsername);
-                    psOrder.setDouble(4, totalAmount);
-                    psOrder.setString(5, OrderStatus.PENDING.name());
-                    psOrder.setString(6, normalizeOptionalValue(shippingEmail));
-                    psOrder.setString(7, normalizeOptionalValue(shippingAddress));
-                    psOrder.setString(8, normalizeOptionalValue(paymentMethod));
+                    psOrder.setDouble(4, coinCalc.finalTotalAmount);
+                    psOrder.setInt(5, (int) coinCalc.coinsUsed);
+                    psOrder.setString(6, OrderStatus.PENDING.name());
+                    psOrder.setString(7, normalizeOptionalValue(shippingEmail));
+                    psOrder.setString(8, normalizeOptionalValue(shippingAddress));
+                    psOrder.setString(9, normalizeOptionalValue(paymentMethod));
                     psOrder.executeUpdate();
                 }
 
@@ -116,22 +148,19 @@ public class OrderServiceImpl implements OrderService {
                     psDetail.executeBatch();
                 }
 
+                applyCoinRedemptionOrThrow(con, validUsername, orderId, coinCalc.coinsUsed);
+
                 con.commit();
                 return orderId;
+            } catch (StoreException se) {
+                rollbackQuietly(con);
+                throw se;
             } catch (SQLException e) {
-                try {
-                    con.rollback();
-                } catch (SQLException ex) {
-                    ex.printStackTrace();
-                }
+                rollbackQuietly(con);
                 LOGGER.log(Level.SEVERE, e.getMessage(), e);
                 throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
             } finally {
-                try {
-                    con.setAutoCommit(true);
-                } catch (SQLException e) {
-                    LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                }
+                restoreAutoCommitQuietly(con);
             }
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
@@ -163,42 +192,79 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public boolean confirmPaymentAndDeductStock(long orderCode) throws StoreException {
-        Order order = getOrderByOrderCode(orderCode);
-        if (order == null) {
-            return false;
-        }
-
-        // Idempotent: If order is already confirmed or further in lifecycle, return true
-        if (OrderStatus.CONFIRMED.name().equalsIgnoreCase(order.getStatus()) ||
-            OrderStatus.SHIPPING.name().equalsIgnoreCase(order.getStatus()) ||
-            OrderStatus.COMPLETED.name().equalsIgnoreCase(order.getStatus())) {
-            return true;
-        }
-
-        if (!OrderStatus.PENDING.name().equalsIgnoreCase(order.getStatus())) {
-            return false;
-        }
-
-        String updateOrderSql = "UPDATE orders SET status = 'CONFIRMED' WHERE order_code = ? AND status = 'PENDING'";
+        String lockOrderSql = "SELECT order_id, status, total_amount FROM orders WHERE order_code = ? FOR UPDATE";
+        String updateOrderSql = "UPDATE orders SET status = 'CONFIRMED', stock_deducted = 1 WHERE order_id = ? AND status = 'PENDING'";
         String updateStockSql = "UPDATE books SET quantity = GREATEST(0, quantity - ?) WHERE barcode = ?";
 
+        String confirmedOrderId = null;
         try (Connection con = DBUtil.getConnection()) {
             ensureOrderCodeColumn(con);
             try {
                 con.setAutoCommit(false);
 
+                String orderId;
+                String lockedStatus;
+                double totalAmount;
+                try (PreparedStatement psLock = con.prepareStatement(lockOrderSql)) {
+                    psLock.setLong(1, orderCode);
+                    try (ResultSet rs = psLock.executeQuery()) {
+                        if (!rs.next()) {
+                            con.rollback();
+                            return false;
+                        }
+                        orderId = rs.getString("order_id");
+                        lockedStatus = rs.getString("status");
+                        totalAmount = rs.getDouble("total_amount");
+                    }
+                }
+
+                // Idempotent: đơn đã được xác nhận hoặc tiến xa hơn
+                if (OrderStatus.CONFIRMED.name().equalsIgnoreCase(lockedStatus)
+                        || OrderStatus.SHIPPING.name().equalsIgnoreCase(lockedStatus)
+                        || OrderStatus.COMPLETED.name().equalsIgnoreCase(lockedStatus)) {
+                    con.rollback();
+                    return true;
+                }
+
+                // Nhánh 3a: Thanh toán đến muộn khi đơn đã EXPIRED hoặc CANCELLED -> tạo thông báo đối soát (chống trùng)
+                if (OrderStatus.EXPIRED.name().equalsIgnoreCase(lockedStatus)
+                        || OrderStatus.CANCELLED.name().equalsIgnoreCase(lockedStatus)) {
+                    String statusDesc = OrderStatus.EXPIRED.name().equalsIgnoreCase(lockedStatus)
+                            ? "đơn đã hết hạn" : "đơn đã hủy";
+                    String notifMsg = "Đơn hàng " + orderId + " (" + formatVndNumber(Math.round(totalAmount))
+                            + " đ) đã thanh toán qua PayOS nhưng " + statusDesc + ", cần hoàn tiền thủ công.";
+                    adminNotificationService.createIfNotExists(
+                            con, BookCoinPolicy.NOTIF_PAYMENT_RECONCILIATION, orderId, notifMsg);
+                    con.commit();
+                    return false;
+                }
+
+                if (!OrderStatus.PENDING.name().equalsIgnoreCase(lockedStatus)) {
+                    con.rollback();
+                    return false;
+                }
+
+                List<OrderDetail> items = getOrderDetailsByOrderId(orderId, con);
+
+                // Nhánh 3b: Kiểm tra dưới khóa dòng nếu đơn có sách ký gửi nhưng không còn LISTED hoặc hết hàng
+                String unavailableConsignmentTitle = findUnavailableConsignedBookTitle(con, items);
+                if (unavailableConsignmentTitle != null) {
+                    String notifMsg = "Đơn hàng " + orderId + " (" + formatVndNumber(Math.round(totalAmount))
+                            + " đ) đã thanh toán qua PayOS nhưng sách ký gửi đã hết (" + unavailableConsignmentTitle
+                            + "), cần xử lý/hoàn tiền thủ công.";
+                    adminNotificationService.createIfNotExists(
+                            con, BookCoinPolicy.NOTIF_PAYMENT_RECONCILIATION, orderId, notifMsg);
+                    con.commit();
+                    return false;
+                }
+
                 int updatedRows;
                 try (PreparedStatement psOrder = con.prepareStatement(updateOrderSql)) {
-                    psOrder.setLong(1, orderCode);
+                    psOrder.setString(1, orderId);
                     updatedRows = psOrder.executeUpdate();
                 }
 
                 if (updatedRows > 0) {
-                    List<OrderDetail> items = order.getItems();
-                    if (items == null || items.isEmpty()) {
-                        items = getOrderDetailsByOrderId(order.getOrderId(), con);
-                    }
-
                     if (items != null && !items.isEmpty()) {
                         try (PreparedStatement psStock = con.prepareStatement(updateStockSql)) {
                             for (OrderDetail item : items) {
@@ -210,38 +276,101 @@ public class OrderServiceImpl implements OrderService {
                         }
                     }
 
+                    consignmentService.markSoldForOrder(con, orderId);
                     con.commit();
-                    order.setStatus(OrderStatus.CONFIRMED.name());
-                    // Send confirmation email asynchronously
-                    try {
-                        OrderEmailService.getInstance().sendOrderConfirmationEmail(order);
-                    } catch (Exception ex) {
-                        LOGGER.warning("[OrderService] Email notification error: " + ex.getMessage());
-                    }
-                    return true;
+                    confirmedOrderId = orderId;
                 } else {
                     con.rollback();
                     return false;
                 }
+            } catch (StoreException se) {
+                rollbackQuietly(con);
+                throw se;
             } catch (SQLException e) {
-                try {
-                    con.rollback();
-                } catch (SQLException ex) {
-                    ex.printStackTrace();
-                }
+                rollbackQuietly(con);
                 LOGGER.log(Level.SEVERE, e.getMessage(), e);
                 throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
             } finally {
-                try {
-                    con.setAutoCommit(true);
-                } catch (SQLException e) {
-                    LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                }
+                restoreAutoCommitQuietly(con);
             }
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
             throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
         }
+
+        if (confirmedOrderId != null) {
+            try {
+                Order confirmedOrder = getOrderByOrderCode(orderCode);
+                if (confirmedOrder != null) {
+                    OrderEmailService.getInstance().sendOrderConfirmationEmail(confirmedOrder);
+                }
+            } catch (Exception ex) {
+                LOGGER.warning("[OrderService] Email notification error: " + ex.getMessage());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private String findUnavailableConsignedBookTitle(Connection con, List<OrderDetail> items) throws SQLException {
+        if (items == null || items.isEmpty()) {
+            return null;
+        }
+        Map<String, Integer> qtyByBarcode = new TreeMap<>();
+        for (OrderDetail item : items) {
+            if (item != null && item.getBookBarcode() != null && !item.getBookBarcode().trim().isEmpty()) {
+                qtyByBarcode.merge(item.getBookBarcode().trim(), Math.max(1, item.getQuantity()), Integer::sum);
+            }
+        }
+        String lockUsedSql = "SELECT status, title FROM " + ConsignmentDBConstants.TABLE_USED_BOOKS
+                + " WHERE book_barcode = ? FOR UPDATE";
+        String lockBookSql = "SELECT " + BooksDBConstants.COLUMN_QUANTITY + ", " + BooksDBConstants.COLUMN_NAME
+                + " FROM " + BooksDBConstants.TABLE_BOOK
+                + " WHERE " + BooksDBConstants.COLUMN_BARCODE + " = ? FOR UPDATE";
+
+        for (Map.Entry<String, Integer> entry : qtyByBarcode.entrySet()) {
+            String barcode = entry.getKey();
+            int requestedQty = entry.getValue();
+            String usedStatus;
+            String usedTitle;
+            try (PreparedStatement psUsed = con.prepareStatement(lockUsedSql)) {
+                psUsed.setString(1, barcode);
+                try (ResultSet rs = psUsed.executeQuery()) {
+                    if (!rs.next()) {
+                        // Không có trong used_books -> sách thường (giữ nguyên hành vi cũ)
+                        continue;
+                    }
+                    usedStatus = rs.getString("status");
+                    usedTitle = rs.getString("title");
+                }
+            }
+
+            boolean bookExists = false;
+            int availableQty = 0;
+            String bookName = null;
+            try (PreparedStatement psBook = con.prepareStatement(lockBookSql)) {
+                psBook.setString(1, barcode);
+                try (ResultSet rs = psBook.executeQuery()) {
+                    if (rs.next()) {
+                        bookExists = true;
+                        availableQty = rs.getInt(BooksDBConstants.COLUMN_QUANTITY);
+                        bookName = rs.getString(BooksDBConstants.COLUMN_NAME);
+                    }
+                }
+            }
+
+            if (!ConsignmentStatus.LISTED.name().equalsIgnoreCase(usedStatus)
+                    || !bookExists || availableQty < requestedQty) {
+                if (usedTitle != null && !usedTitle.trim().isEmpty()) {
+                    return usedTitle.trim();
+                }
+                if (bookName != null && !bookName.trim().isEmpty()) {
+                    return bookName.trim();
+                }
+                return barcode;
+            }
+        }
+        return null;
     }
 
 
@@ -253,9 +382,23 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public String createOrder(String username, List<Cart> cartItems, double totalAmount,
                               String shippingEmail, String shippingAddress, String paymentMethod) throws StoreException {
-        String orderId = "ORD" + System.currentTimeMillis();
-        String insertOrderQuery = "INSERT INTO orders (order_id, username, total_amount, status, shipping_email, shipping_address, payment_method) " +
-                                  "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        return createOrder(username, cartItems, totalAmount, shippingEmail, shippingAddress, paymentMethod, 0L);
+    }
+
+    @Override
+    public String createOrder(String username, List<Cart> cartItems, double totalAmount,
+                              String shippingEmail, String shippingAddress, String paymentMethod,
+                              long coinsToUse) throws StoreException {
+        if (cartItems == null || cartItems.isEmpty()) {
+            throw new StoreException(400, "EMPTY_CART", "Giỏ hàng trống, không thể tạo đơn hàng.");
+        }
+        if (coinsToUse < 0) {
+            throw new StoreException(400, BookCoinPolicy.ERR_VALIDATION, "Số Book Coins sử dụng không được âm.");
+        }
+        String orderId = "ORD" + System.currentTimeMillis() + String.format("%03d", ORDER_SEQ.getAndUpdate(n -> (n + 1) % 1000));
+        String deductStockSql = "UPDATE books SET quantity = quantity - ? WHERE barcode = ? AND quantity >= ?";
+        String insertOrderQuery = "INSERT INTO orders (order_id, username, total_amount, coins_used, status, shipping_email, shipping_address, payment_method, stock_deducted) " +
+                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)";
         String insertDetailQuery = "INSERT INTO order_details (order_id, book_barcode, quantity, amount) VALUES (?, ?, ?, ?)";
 
         try (Connection con = DBUtil.getConnection()) {
@@ -263,14 +406,37 @@ public class OrderServiceImpl implements OrderService {
             try {
                 con.setAutoCommit(false);
 
+                consignmentService.assertUsedBooksPurchasable(con, validUsername, toPurchaseLines(cartItems));
+                CoinOrderCalculation coinCalc = prepareCoinRedemption(con, validUsername, cartItems, totalAmount, coinsToUse);
+
+                try (PreparedStatement psStock = con.prepareStatement(deductStockSql)) {
+                    for (Cart cart : cartItems) {
+                        if (cart == null || cart.getBook() == null || cart.getBook().getBarcode() == null
+                                || cart.getQuantity() <= 0) {
+                            throw new StoreException(400, "BAD_REQUEST", "Thông tin sách trong giỏ hàng không hợp lệ.");
+                        }
+                        psStock.setInt(1, cart.getQuantity());
+                        psStock.setString(2, cart.getBook().getBarcode());
+                        psStock.setInt(3, cart.getQuantity());
+                        if (psStock.executeUpdate() != 1) {
+                            String bookName = cart.getBook().getName() != null
+                                    ? cart.getBook().getName()
+                                    : cart.getBook().getBarcode();
+                            throw new StoreException(409, "OUT_OF_STOCK",
+                                    "Sách \"" + bookName + "\" đã hết hàng hoặc không đủ số lượng trong kho.");
+                        }
+                    }
+                }
+
                 try (PreparedStatement psOrder = con.prepareStatement(insertOrderQuery)) {
                     psOrder.setString(1, orderId);
                     psOrder.setString(2, validUsername);
-                    psOrder.setDouble(3, totalAmount);
-                    psOrder.setString(4, OrderStatus.PENDING.name());
-                    psOrder.setString(5, normalizeOptionalValue(shippingEmail));
-                    psOrder.setString(6, normalizeOptionalValue(shippingAddress));
-                    psOrder.setString(7, normalizeOptionalValue(paymentMethod));
+                    psOrder.setDouble(3, coinCalc.finalTotalAmount);
+                    psOrder.setInt(4, (int) coinCalc.coinsUsed);
+                    psOrder.setString(5, OrderStatus.PENDING.name());
+                    psOrder.setString(6, normalizeOptionalValue(shippingEmail));
+                    psOrder.setString(7, normalizeOptionalValue(shippingAddress));
+                    psOrder.setString(8, normalizeOptionalValue(paymentMethod));
                     psOrder.executeUpdate();
                 }
 
@@ -285,22 +451,21 @@ public class OrderServiceImpl implements OrderService {
                     psDetail.executeBatch();
                 }
 
+                applyCoinRedemptionOrThrow(con, validUsername, orderId, coinCalc.coinsUsed);
+
+                consignmentService.markSoldForOrder(con, orderId);
+
                 con.commit();
                 return orderId;
+            } catch (StoreException se) {
+                rollbackQuietly(con);
+                throw se;
             } catch (SQLException e) {
-                try {
-                    con.rollback();
-                } catch (SQLException ex) {
-                    ex.printStackTrace();
-                }
+                rollbackQuietly(con);
                 LOGGER.log(Level.SEVERE, e.getMessage(), e);
                 throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
             } finally {
-                try {
-                    con.setAutoCommit(true);
-                } catch (SQLException e) {
-                    LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                }
+                restoreAutoCommitQuietly(con);
             }
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
@@ -554,10 +719,6 @@ public class OrderServiceImpl implements OrderService {
             throw new StoreException("Đơn hàng không tồn tại");
         }
 
-        String updateOrderSql = "UPDATE orders SET status = 'CANCELLED', cancelled_by = 'CUSTOMER', " +
-                                "cancel_reason = ?, cancelled_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'PENDING'";
-        String restoreStockSql = "UPDATE books SET quantity = quantity + ? WHERE barcode = ?";
-
         try (Connection con = DBUtil.getConnection()) {
             String validUsername = resolveUsername(con, username);
             if (!order.getUsername().equalsIgnoreCase(validUsername)) {
@@ -567,53 +728,29 @@ public class OrderServiceImpl implements OrderService {
                 throw new StoreException("Chỉ có thể hủy đơn hàng khi đang ở trạng thái 'Chờ xác nhận'");
             }
             cancelGhnOrderIfPresent(order);
+            String finalReason = cancelReason != null && !cancelReason.trim().isEmpty()
+                    ? cancelReason.trim() : "Khách hàng hủy đơn";
+            return cancelOrderTransaction(con, order, "CUSTOMER", finalReason, false, true);
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, e.getMessage(), e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+    }
 
-            try {
-                con.setAutoCommit(false);
+    @Override
+    public boolean cancelOrderBySystem(String orderId, String cancelReason) throws StoreException {
+        Order order = getOrderById(orderId);
+        if (order == null) {
+            return false;
+        }
+        if (!OrderStatus.PENDING.name().equalsIgnoreCase(order.getStatus())) {
+            return false;
+        }
 
-                try (PreparedStatement ps = con.prepareStatement(updateOrderSql)) {
-                    ps.setString(1, cancelReason != null && !cancelReason.trim().isEmpty() ? cancelReason.trim() : "Khách hàng hủy đơn");
-                    ps.setString(2, orderId);
-                    int rows = ps.executeUpdate();
-                    if (rows == 0) {
-                        con.rollback();
-                        return false;
-                    }
-                }
-
-                // Restore book inventory
-                List<OrderDetail> items = order.getItems();
-                if (items != null && !items.isEmpty()) {
-                    try (PreparedStatement psStock = con.prepareStatement(restoreStockSql)) {
-                        for (OrderDetail item : items) {
-                            psStock.setInt(1, item.getQuantity());
-                            psStock.setString(2, item.getBookBarcode());
-                            psStock.addBatch();
-                        }
-                        psStock.executeBatch();
-                    }
-                }
-
-                con.commit();
-                OrderEmailService.getInstance().sendOrderCancelledEmail(order,
-                        cancelReason != null && !cancelReason.trim().isEmpty() ? cancelReason.trim() : "Khách hàng hủy đơn",
-                        "CUSTOMER");
-                return true;
-            } catch (SQLException e) {
-                try {
-                    con.rollback();
-                } catch (SQLException ex) {
-                    ex.printStackTrace();
-                }
-                LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
-            } finally {
-                try {
-                    con.setAutoCommit(true);
-                } catch (SQLException e) {
-                    LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                }
-            }
+        try (Connection con = DBUtil.getConnection()) {
+            String finalReason = cancelReason != null && !cancelReason.trim().isEmpty()
+                    ? cancelReason.trim() : "Hệ thống hủy đơn";
+            return cancelOrderTransaction(con, order, "SYSTEM", finalReason, false, false);
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
             throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
@@ -630,16 +767,14 @@ public class OrderServiceImpl implements OrderService {
             throw new StoreException("Chỉ có thể xác nhận nhận hàng khi đơn hàng đang ở trạng thái 'Đang giao hàng'");
         }
 
-        String sql = "UPDATE orders SET status = 'COMPLETED' WHERE order_id = ? AND status = 'SHIPPING'";
         try (Connection con = DBUtil.getConnection()) {
             String validUsername = resolveUsername(con, username);
             if (!order.getUsername().equalsIgnoreCase(validUsername)) {
                 throw new StoreException("Bạn không có quyền thao tác trên đơn hàng này");
             }
-            try (PreparedStatement ps = con.prepareStatement(sql)) {
-                ps.setString(1, orderId);
-                return ps.executeUpdate() > 0;
-            }
+            return transitionOrderToCompletedAndReward(con, orderId);
+        } catch (StoreException se) {
+            throw se;
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
             throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
@@ -661,6 +796,10 @@ public class OrderServiceImpl implements OrderService {
                 if (!OrderStatus.PENDING.name().equalsIgnoreCase(order.getStatus())) {
                     throw new StoreException("Chỉ có thể duyệt đơn khi đơn đang ở trạng thái 'Chờ xác nhận'");
                 }
+                // Chặn nâng CONFIRMED cho đơn PayOS chưa thanh toán (order_code != NULL và còn PENDING)
+                if (order.getOrderCode() != null) {
+                    throw new StoreException("Đơn chưa thanh toán, chưa thể xác nhận");
+                }
                 String sql = "UPDATE orders SET status = 'CONFIRMED' WHERE order_id = ? AND status = 'PENDING'";
                 try (PreparedStatement ps = con.prepareStatement(sql)) {
                     ps.setString(1, orderId);
@@ -679,67 +818,15 @@ public class OrderServiceImpl implements OrderService {
                 if (!OrderStatus.SHIPPING.name().equalsIgnoreCase(order.getStatus())) {
                     throw new StoreException("Chỉ có thể hoàn thành khi đơn hàng đang giao");
                 }
-                String sql = "UPDATE orders SET status = 'COMPLETED' WHERE order_id = ? AND status = 'SHIPPING'";
-                try (PreparedStatement ps = con.prepareStatement(sql)) {
-                    ps.setString(1, orderId);
-                    return ps.executeUpdate() > 0;
-                }
+                return transitionOrderToCompletedAndReward(con, orderId);
             } else if (OrderStatus.CANCELLED.name().equals(newStatus)) {
                 if (!OrderStatus.PENDING.name().equalsIgnoreCase(order.getStatus()) && !OrderStatus.CONFIRMED.name().equalsIgnoreCase(order.getStatus())) {
                     throw new StoreException("Người bán chỉ có thể hủy đơn khi đơn ở trạng thái 'Chờ xác nhận' hoặc 'Đã xác nhận'");
                 }
                 cancelGhnOrderIfPresent(order);
-
-                String updateOrderSql = "UPDATE orders SET status = 'CANCELLED', cancelled_by = 'SELLER', " +
-                                        "cancel_reason = ?, cancelled_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status IN ('PENDING', 'CONFIRMED')";
-                String restoreStockSql = "UPDATE books SET quantity = quantity + ? WHERE barcode = ?";
-
-                try {
-                    con.setAutoCommit(false);
-
-                    try (PreparedStatement ps = con.prepareStatement(updateOrderSql)) {
-                        ps.setString(1, cancelReason != null && !cancelReason.trim().isEmpty() ? cancelReason.trim() : "Người bán hủy đơn");
-                        ps.setString(2, orderId);
-                        int rows = ps.executeUpdate();
-                        if (rows == 0) {
-                            con.rollback();
-                            return false;
-                        }
-                    }
-
-                    // Restore book inventory
-                    List<OrderDetail> items = order.getItems();
-                    if (items != null && !items.isEmpty()) {
-                        try (PreparedStatement psStock = con.prepareStatement(restoreStockSql)) {
-                            for (OrderDetail item : items) {
-                                psStock.setInt(1, item.getQuantity());
-                                psStock.setString(2, item.getBookBarcode());
-                                psStock.addBatch();
-                            }
-                            psStock.executeBatch();
-                        }
-                    }
-
-                    con.commit();
-                    OrderEmailService.getInstance().sendOrderCancelledEmail(order,
-                            cancelReason != null && !cancelReason.trim().isEmpty() ? cancelReason.trim() : "Người bán hủy đơn",
-                            "SELLER");
-                    return true;
-                } catch (SQLException e) {
-                    try {
-                        con.rollback();
-                    } catch (SQLException ex) {
-                        ex.printStackTrace();
-                    }
-                    LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                    throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
-                } finally {
-                    try {
-                        con.setAutoCommit(true);
-                    } catch (SQLException e) {
-                        LOGGER.log(Level.SEVERE, e.getMessage(), e);
-                    }
-                }
+                String finalReason = cancelReason != null && !cancelReason.trim().isEmpty()
+                        ? cancelReason.trim() : "Người bán hủy đơn";
+                return cancelOrderTransaction(con, order, "SELLER", finalReason, true, true);
             } else {
                 throw new StoreException("Trạng thái không hợp lệ: " + newStatus);
             }
@@ -751,17 +838,107 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public int checkAndAutoCompleteOrders() throws StoreException {
-        // Auto-complete orders that have been in SHIPPING status for more than 3 days
-        String sql = "UPDATE orders SET status = 'COMPLETED' " +
-                     "WHERE status = 'SHIPPING' AND shipped_at IS NOT NULL " +
-                     "AND shipped_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 3 DAY)";
+        String selectSql = "SELECT order_id FROM orders " +
+                           "WHERE status = 'SHIPPING' AND shipped_at IS NOT NULL " +
+                           "AND shipped_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 3 DAY) " +
+                           "ORDER BY shipped_at ASC, order_id ASC";
+        List<String> candidateOrderIds = new ArrayList<>();
         try (Connection con = DBUtil.getConnection();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-            return ps.executeUpdate();
+             PreparedStatement ps = con.prepareStatement(selectSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                candidateOrderIds.add(rs.getString("order_id"));
+            }
         } catch (SQLException e) {
             // Log and do not break caller flow
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
             return 0;
+        }
+
+        int completedCount = 0;
+        for (String orderId : candidateOrderIds) {
+            if (autoCompleteSingleOrder(orderId)) {
+                completedCount++;
+            }
+        }
+        return completedCount;
+    }
+
+    /**
+     * Exposed for testability: completes a single order if its shipped_at is overdue.
+     * Do NOT call this directly in production; use {@link #checkAndAutoCompleteOrders()} instead.
+     */
+    public boolean autoCompleteSingleOrder(String orderId) {
+        String updateSql = "UPDATE orders SET status = 'COMPLETED' " +
+                           "WHERE order_id = ? AND status = 'SHIPPING' AND shipped_at IS NOT NULL " +
+                           "AND shipped_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 3 DAY)";
+        try (Connection con = DBUtil.getConnection()) {
+            try {
+                con.setAutoCommit(false);
+                int updatedRows;
+                try (PreparedStatement ps = con.prepareStatement(updateSql)) {
+                    ps.setString(1, orderId);
+                    updatedRows = ps.executeUpdate();
+                }
+                if (updatedRows == 1) {
+                    bookCoinService.rewardForCompletedOrder(con, orderId);
+                }
+                con.commit();
+                return updatedRows == 1;
+            } catch (Exception e) {
+                rollbackQuietly(con);
+                LOGGER.log(Level.SEVERE, "Error auto-completing order " + orderId, e);
+                return false;
+            } finally {
+                restoreAutoCommitQuietly(con);
+            }
+        } catch (StoreException | SQLException e) {
+            LOGGER.log(Level.SEVERE, "Database error auto-completing order " + orderId, e);
+            return false;
+        }
+    }
+
+    private boolean transitionOrderToCompletedAndReward(Connection con, String orderId)
+            throws SQLException, StoreException {
+        String sql = "UPDATE orders SET status = 'COMPLETED' WHERE order_id = ? AND status = 'SHIPPING'";
+        try {
+            con.setAutoCommit(false);
+            int updatedRows;
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setString(1, orderId);
+                updatedRows = ps.executeUpdate();
+            }
+            if (updatedRows == 1) {
+                bookCoinService.rewardForCompletedOrder(con, orderId);
+            }
+            con.commit();
+            return updatedRows == 1;
+        } catch (StoreException se) {
+            rollbackQuietly(con);
+            throw se;
+        } catch (SQLException e) {
+            rollbackQuietly(con);
+            throw e;
+        } finally {
+            restoreAutoCommitQuietly(con);
+        }
+    }
+
+    private void rollbackQuietly(Connection con) {
+        if (con == null) return;
+        try {
+            con.rollback();
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE, "Rollback failed", ex);
+        }
+    }
+
+    private void restoreAutoCommitQuietly(Connection con) {
+        if (con == null) return;
+        try {
+            con.setAutoCommit(true);
+        } catch (SQLException ex) {
+            LOGGER.log(Level.WARNING, "Failed to restore autoCommit=true", ex);
         }
     }
 
@@ -835,8 +1012,324 @@ public class OrderServiceImpl implements OrderService {
         try {
             order.setGhnUpdatedAt(rs.getTimestamp("ghn_updated_at"));
         } catch (SQLException ignored) {}
+        try {
+            order.setStockDeducted(rs.getBoolean("stock_deducted"));
+        } catch (SQLException ignored) {}
+        try {
+            order.setCoinsUsed(rs.getLong(ConsignmentDBConstants.COL_ORDER_COINS_USED));
+        } catch (SQLException ignored) {}
 
         return order;
+    }
+
+    private static final class CoinOrderCalculation {
+        final double finalTotalAmount;
+        final long coinsUsed;
+
+        CoinOrderCalculation(double finalTotalAmount, long coinsUsed) {
+            this.finalTotalAmount = finalTotalAmount;
+            this.coinsUsed = coinsUsed;
+        }
+    }
+
+    private CoinOrderCalculation prepareCoinRedemption(Connection con, String username, List<Cart> cartItems,
+                                                       double fallbackTotalAmount, long coinsToUse)
+            throws SQLException, StoreException {
+        if (coinsToUse == 0L) {
+            return new CoinOrderCalculation(fallbackTotalAmount, 0L);
+        }
+        long goodsTotal = calculateGoodsTotalVnd(cartItems);
+        long balance = readUserCoinBalance(con, username);
+        long maxAllowed = bookCoinService.calculateMaxRedeemable(balance, goodsTotal);
+        if (coinsToUse > maxAllowed || coinsToUse > Integer.MAX_VALUE) {
+            throw new StoreException(400, BookCoinPolicy.ERR_COIN_LIMIT_EXCEEDED,
+                    "Số Book Coins sử dụng (" + formatVndNumber(coinsToUse)
+                            + ") vượt quá mức tối đa cho phép (" + formatVndNumber(maxAllowed) + " Book Coins).");
+        }
+        return new CoinOrderCalculation((double) (goodsTotal - coinsToUse), coinsToUse);
+    }
+
+    private void applyCoinRedemptionOrThrow(Connection con, String username, String orderId, long coinsUsed)
+            throws StoreException {
+        if (coinsUsed <= 0L) {
+            return;
+        }
+        if (!bookCoinService.redeemForOrder(con, username, orderId, coinsUsed)) {
+            throw new StoreException(409, BookCoinPolicy.ERR_INSUFFICIENT_COINS,
+                    "Số dư Book Coins không đủ để hoàn tất đơn hàng. Vui lòng kiểm tra lại.");
+        }
+    }
+
+    /**
+     * Tính tổng tiền hàng (VNĐ, làm tròn nguyên) từ danh sách giỏ hàng.
+     * Công khai dạng static để servlet API checkout dùng chung cùng một công thức với service.
+     */
+    public static long calculateGoodsTotalVnd(List<Cart> cartItems) throws StoreException {
+        if (cartItems == null || cartItems.isEmpty()) {
+            throw new StoreException(400, "EMPTY_CART", "Giỏ hàng trống, không thể tạo đơn hàng.");
+        }
+        double sum = 0.0;
+        for (Cart cart : cartItems) {
+            if (cart == null || cart.getBook() == null || cart.getQuantity() <= 0) {
+                throw new StoreException(400, "BAD_REQUEST", "Thông tin sách trong giỏ hàng không hợp lệ.");
+            }
+            sum += cart.getBook().getPrice() * cart.getQuantity();
+        }
+        return Math.round(sum);
+    }
+
+    private long readUserCoinBalance(Connection con, String username) throws SQLException {
+        String sql = "SELECT " + ConsignmentDBConstants.COL_USER_BOOK_COINS
+                + " FROM " + UsersDBConstants.TABLE_USERS
+                + " WHERE " + UsersDBConstants.COLUMN_USERNAME + " = ?";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, username);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(ConsignmentDBConstants.COL_USER_BOOK_COINS) : 0L;
+            }
+        }
+    }
+
+    private String formatVndNumber(long value) {
+        return String.format(Locale.GERMANY, "%,d", value);
+    }
+
+    private boolean cancelOrderTransaction(Connection con, Order order, String cancelledBy, String finalReason,
+                                           boolean allowConfirmed, boolean sendEmail)
+            throws StoreException {
+        String orderId = order.getOrderId();
+        String statusCondition = allowConfirmed ? "status IN ('PENDING', 'CONFIRMED')" : "status = 'PENDING'";
+        String lockOrderSql = "SELECT status, stock_deducted FROM orders WHERE order_id = ? FOR UPDATE";
+        String updateOrderSql = "UPDATE orders SET status = 'CANCELLED', cancelled_by = ?, " +
+                                "cancel_reason = ?, cancelled_at = CURRENT_TIMESTAMP, stock_deducted = 0 " +
+                                "WHERE order_id = ? AND " + statusCondition;
+
+        try {
+            con.setAutoCommit(false);
+
+            boolean shouldRestoreStock = false;
+            try (PreparedStatement psLock = con.prepareStatement(lockOrderSql)) {
+                psLock.setString(1, orderId);
+                try (ResultSet rs = psLock.executeQuery()) {
+                    if (!rs.next()) {
+                        con.rollback();
+                        return false;
+                    }
+                    String lockedStatus = rs.getString("status");
+                    boolean statusOk = OrderStatus.PENDING.name().equalsIgnoreCase(lockedStatus)
+                            || (allowConfirmed && OrderStatus.CONFIRMED.name().equalsIgnoreCase(lockedStatus));
+                    if (!statusOk) {
+                        con.rollback();
+                        return false;
+                    }
+                    shouldRestoreStock = rs.getBoolean("stock_deducted");
+                }
+            }
+
+            int rows;
+            try (PreparedStatement ps = con.prepareStatement(updateOrderSql)) {
+                ps.setString(1, cancelledBy);
+                ps.setString(2, finalReason);
+                ps.setString(3, orderId);
+                rows = ps.executeUpdate();
+                if (rows == 0) {
+                    con.rollback();
+                    return false;
+                }
+            }
+
+            if (rows == 1) {
+                bookCoinService.refundForOrder(con, orderId);
+            }
+
+            if (shouldRestoreStock) {
+                restoreOrderStockIfNeeded(con, orderId, order.getItems());
+            }
+
+            con.commit();
+            if (sendEmail) {
+                OrderEmailService.getInstance().sendOrderCancelledEmail(order, finalReason, cancelledBy);
+            }
+            return true;
+        } catch (StoreException se) {
+            rollbackQuietly(con);
+            throw se;
+        } catch (SQLException e) {
+            rollbackQuietly(con);
+            LOGGER.log(Level.SEVERE, e.getMessage(), e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        } finally {
+            restoreAutoCommitQuietly(con);
+        }
+    }
+
+    /**
+     * Tính giá trị khai báo / bảo hiểm GHN (= tổng tiền hàng thực trước khi trừ Book Coins).
+     */
+    public static int calculateGhnInsuranceValue(Order order) {
+        if (order == null) {
+            return 0;
+        }
+        return calculateGhnInsuranceValue(order.getTotalAmount(), order.getCoinsUsed());
+    }
+
+    /**
+     * Tính giá trị khai báo / bảo hiểm GHN từ số tiền thanh toán và số Book Coins đã trừ.
+     */
+    public static int calculateGhnInsuranceValue(double totalAmount, long coinsUsed) {
+        double actualGoodsValue = Math.max(0.0, totalAmount) + Math.max(0L, coinsUsed);
+        return (int) Math.round(actualGoodsValue);
+    }
+
+    @Override
+    public boolean expireSinglePayOsOrder(String orderId) throws StoreException {
+        if (orderId == null || orderId.trim().isEmpty()) {
+            return false;
+        }
+        String normalizedOrderId = orderId.trim();
+        String lockSql = "SELECT order_code, status, stock_deducted, "
+                + "(order_date <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? MINUTE)) AS is_overdue "
+                + "FROM orders WHERE order_id = ? FOR UPDATE";
+        String expireSql = "UPDATE orders SET status = 'EXPIRED', cancelled_by = 'SYSTEM', "
+                + "cancel_reason = 'Quá hạn thanh toán', cancelled_at = CURRENT_TIMESTAMP, stock_deducted = 0 "
+                + "WHERE order_id = ? AND status = 'PENDING'";
+
+        long orderCodeToCancel = 0L;
+        boolean expired = false;
+
+        try (Connection con = DBUtil.getConnection()) {
+            try {
+                con.setAutoCommit(false);
+
+                boolean shouldRestoreStock = false;
+                try (PreparedStatement psLock = con.prepareStatement(lockSql)) {
+                    psLock.setInt(1, BookCoinPolicy.PAYMENT_EXPIRY_MINUTES);
+                    psLock.setString(2, normalizedOrderId);
+                    try (ResultSet rs = psLock.executeQuery()) {
+                        if (!rs.next()) {
+                            con.rollback();
+                            return false;
+                        }
+                        long code = rs.getLong("order_code");
+                        if (rs.wasNull() || code <= 0) {
+                            con.rollback();
+                            return false;
+                        }
+                        String lockedStatus = rs.getString("status");
+                        if (!OrderStatus.PENDING.name().equalsIgnoreCase(lockedStatus)) {
+                            con.rollback();
+                            return false;
+                        }
+                        if (!rs.getBoolean("is_overdue")) {
+                            con.rollback();
+                            return false;
+                        }
+                        orderCodeToCancel = code;
+                        shouldRestoreStock = rs.getBoolean("stock_deducted");
+                    }
+                }
+
+                int updatedRows;
+                try (PreparedStatement psExp = con.prepareStatement(expireSql)) {
+                    psExp.setString(1, normalizedOrderId);
+                    updatedRows = psExp.executeUpdate();
+                }
+
+                if (updatedRows == 1) {
+                    bookCoinService.refundForOrder(con, normalizedOrderId);
+                    restoreOrderStockIfNeeded(con, normalizedOrderId, null, shouldRestoreStock);
+                    con.commit();
+                    expired = true;
+                } else {
+                    con.rollback();
+                    return false;
+                }
+            } catch (StoreException se) {
+                rollbackQuietly(con);
+                throw se;
+            } catch (SQLException e) {
+                rollbackQuietly(con);
+                LOGGER.log(Level.SEVERE, "Error expiring PayOS order " + normalizedOrderId, e);
+                throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+            } finally {
+                restoreAutoCommitQuietly(con);
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Database error expiring PayOS order " + normalizedOrderId, e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+
+        if (expired && orderCodeToCancel > 0 && PayOSConfig.isConfigured() && PayOSConfig.getPayOS() != null) {
+            try {
+                PayOSConfig.getPayOS().cancelPaymentLink(orderCodeToCancel, "Quá hạn thanh toán");
+            } catch (Exception payEx) {
+                LOGGER.log(Level.WARNING, "[OrderExpiry] Could not cancel PayOS payment link orderCode="
+                        + orderCodeToCancel + ": " + payEx.getMessage());
+            }
+        }
+        return expired;
+    }
+
+    @Override
+    public int expireOverduePayOsOrders() throws StoreException {
+        String selectSql = "SELECT order_id FROM orders "
+                + "WHERE status = 'PENDING' AND order_code IS NOT NULL "
+                + "AND order_date <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? MINUTE) "
+                + "ORDER BY order_date ASC";
+        List<String> candidateOrderIds = new ArrayList<>();
+        try (Connection con = DBUtil.getConnection();
+             PreparedStatement ps = con.prepareStatement(selectSql)) {
+            ps.setInt(1, BookCoinPolicy.PAYMENT_EXPIRY_MINUTES);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    candidateOrderIds.add(rs.getString("order_id"));
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error querying overdue PayOS orders", e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+
+        int expiredCount = 0;
+        for (String orderId : candidateOrderIds) {
+            try {
+                if (expireSinglePayOsOrder(orderId)) {
+                    expiredCount++;
+                }
+            } catch (Exception ex) {
+                LOGGER.log(Level.SEVERE, "[OrderExpiry] Failed expiring PayOS order " + orderId, ex);
+            }
+        }
+        return expiredCount;
+    }
+
+    private void restoreOrderStockIfNeeded(Connection con, String orderId, List<OrderDetail> preloadedItems)
+            throws SQLException, StoreException {
+        restoreOrderStockIfNeeded(con, orderId, preloadedItems, true);
+    }
+
+    private void restoreOrderStockIfNeeded(Connection con, String orderId, List<OrderDetail> preloadedItems,
+                                           boolean stockWasDeducted)
+            throws SQLException, StoreException {
+        if (!stockWasDeducted) {
+            return;
+        }
+        List<OrderDetail> items = preloadedItems;
+        if (items == null || items.isEmpty()) {
+            items = getOrderDetailsByOrderId(orderId, con);
+        }
+        if (items != null && !items.isEmpty()) {
+            try (PreparedStatement psStock = con.prepareStatement(
+                    "UPDATE books SET quantity = quantity + ? WHERE barcode = ?")) {
+                for (OrderDetail item : items) {
+                    psStock.setInt(1, item.getQuantity());
+                    psStock.setString(2, item.getBookBarcode());
+                    psStock.addBatch();
+                }
+                psStock.executeBatch();
+            }
+        }
+        consignmentService.relistForOrder(con, orderId);
     }
 
     private List<OrderDetail> getOrderDetailsByOrderId(String orderId, Connection con) throws SQLException {
@@ -880,6 +1373,21 @@ public class OrderServiceImpl implements OrderService {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
         }
         return username;
+    }
+
+    private List<ConsignmentService.PurchaseLine> toPurchaseLines(List<Cart> cartItems) {
+        List<ConsignmentService.PurchaseLine> lines = new ArrayList<>();
+        if (cartItems == null) {
+            return lines;
+        }
+        for (Cart cart : cartItems) {
+            if (cart != null && cart.getBook() != null) {
+                lines.add(new ConsignmentService.PurchaseLine(cart.getBook().getBarcode(), cart.getQuantity()));
+            } else {
+                lines.add(null);
+            }
+        }
+        return lines;
     }
 
     private String normalizeOptionalValue(String value) {
@@ -961,6 +1469,11 @@ public class OrderServiceImpl implements OrderService {
                     && !OrderStatus.CONFIRMED.name().equalsIgnoreCase(order.getStatus())) {
                 throw new StoreException("Chỉ có thể tạo đơn GHN cho đơn ở trạng thái 'Chờ xác nhận' hoặc 'Đã xác nhận'");
             }
+            // Chặn tạo vận đơn GHN cho đơn PayOS chưa thanh toán (order_code != NULL và còn PENDING)
+            if (order.getOrderCode() != null
+                    && OrderStatus.PENDING.name().equalsIgnoreCase(order.getStatus())) {
+                throw new StoreException("Đơn chưa thanh toán, chưa thể tạo vận đơn");
+            }
             if (order.getToDistrictId() == null || order.getToDistrictId() <= 0
                     || order.getToWardCode() == null || order.getToWardCode().trim().isEmpty()) {
                 throw new StoreException("Đơn hàng thiếu mã Quận/Huyện hoặc Phường/Xã GHN");
@@ -978,7 +1491,7 @@ public class OrderServiceImpl implements OrderService {
 
             boolean isCod = order.getPaymentMethod() != null && order.getPaymentMethod().toUpperCase().contains("COD");
             req.codAmount = isCod ? (int) Math.round(order.getTotalAmount()) : 0;
-            req.insuranceValue = (int) Math.round(order.getTotalAmount());
+            req.insuranceValue = calculateGhnInsuranceValue(order);
             req.paymentTypeId = 1; // Shop miễn ship -> shop trả phí vận chuyển
 
             int totalQty = 0;
@@ -1050,7 +1563,7 @@ public class OrderServiceImpl implements OrderService {
 
             OrderStatus currentStatus = OrderStatus.fromString(order.getStatus());
             // Terminal states are immutable
-            if (currentStatus == OrderStatus.COMPLETED || currentStatus == OrderStatus.CANCELLED) {
+            if (currentStatus == OrderStatus.COMPLETED || currentStatus == OrderStatus.CANCELLED || currentStatus == OrderStatus.EXPIRED) {
                 return true;
             }
 
@@ -1068,13 +1581,31 @@ public class OrderServiceImpl implements OrderService {
             try {
                 con.setAutoCommit(false);
                 if (shouldRestoreStock) {
+                    boolean stockWasDeducted = false;
+                    try (PreparedStatement psLock = con.prepareStatement(
+                            "SELECT status, stock_deducted FROM orders WHERE ghn_order_code = ? FOR UPDATE")) {
+                        psLock.setString(1, normalizedGhnCode);
+                        try (ResultSet rs = psLock.executeQuery()) {
+                            if (!rs.next()) {
+                                con.rollback();
+                                return false;
+                            }
+                            OrderStatus lockedStatus = OrderStatus.fromString(rs.getString("status"));
+                            if (lockedStatus == OrderStatus.COMPLETED || lockedStatus == OrderStatus.CANCELLED || lockedStatus == OrderStatus.EXPIRED) {
+                                con.rollback();
+                                return true;
+                            }
+                            stockWasDeducted = rs.getBoolean("stock_deducted");
+                        }
+                    }
+
                     String cancelReason = "returned".equals(normalizedGhnStatus)
                             ? "GHN hoàn hàng về shop"
                             : "Vận đơn GHN đã bị hủy";
                     String sql = "UPDATE orders SET status = 'CANCELLED', cancelled_by = 'SYSTEM', " +
                                  "cancel_reason = ?, cancelled_at = CURRENT_TIMESTAMP, " +
-                                 "ghn_status = ?, ghn_updated_at = CURRENT_TIMESTAMP " +
-                                 "WHERE ghn_order_code = ? AND status NOT IN ('COMPLETED', 'CANCELLED')";
+                                 "ghn_status = ?, ghn_updated_at = CURRENT_TIMESTAMP, stock_deducted = 0 " +
+                                 "WHERE ghn_order_code = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED')";
                     int rows;
                     try (PreparedStatement ps = con.prepareStatement(sql)) {
                         ps.setString(1, cancelReason);
@@ -1082,42 +1613,38 @@ public class OrderServiceImpl implements OrderService {
                         ps.setString(3, normalizedGhnCode);
                         rows = ps.executeUpdate();
                     }
-                    if (rows > 0 && order.getItems() != null && !order.getItems().isEmpty()) {
-                        try (PreparedStatement psStock = con.prepareStatement(
-                                "UPDATE books SET quantity = quantity + ? WHERE barcode = ?")) {
-                            for (OrderDetail item : order.getItems()) {
-                                psStock.setInt(1, item.getQuantity());
-                                psStock.setString(2, item.getBookBarcode());
-                                psStock.addBatch();
-                            }
-                            psStock.executeBatch();
-                        }
+                    if (rows == 1) {
+                        bookCoinService.refundForOrder(con, order.getOrderId());
+                    }
+                    if (rows > 0 && stockWasDeducted) {
+                        restoreOrderStockIfNeeded(con, order.getOrderId(), order.getItems());
                     }
                 } else {
                     String sql = "UPDATE orders SET status = ?, ghn_status = ?, ghn_updated_at = CURRENT_TIMESTAMP" +
                                  (mappedStatus == OrderStatus.SHIPPING ? ", shipped_at = COALESCE(shipped_at, CURRENT_TIMESTAMP)" : "") +
-                                 " WHERE ghn_order_code = ? AND status NOT IN ('COMPLETED', 'CANCELLED')";
+                                 " WHERE ghn_order_code = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED')";
+                    int updatedRows;
                     try (PreparedStatement ps = con.prepareStatement(sql)) {
                         ps.setString(1, mappedStatus.name());
                         ps.setString(2, normalizedGhnStatus);
                         ps.setString(3, normalizedGhnCode);
-                        ps.executeUpdate();
+                        updatedRows = ps.executeUpdate();
+                    }
+                    if (updatedRows == 1 && mappedStatus == OrderStatus.COMPLETED) {
+                        bookCoinService.rewardForCompletedOrder(con, order.getOrderId());
                     }
                 }
                 con.commit();
                 return true;
+            } catch (StoreException se) {
+                rollbackQuietly(con);
+                throw se;
             } catch (SQLException e) {
-                try {
-                    con.rollback();
-                } catch (SQLException ignored) {
-                }
+                rollbackQuietly(con);
                 LOGGER.log(Level.SEVERE, e.getMessage(), e);
                 throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
             } finally {
-                try {
-                    con.setAutoCommit(true);
-                } catch (SQLException ignored) {
-                }
+                restoreAutoCommitQuietly(con);
             }
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);

@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -128,6 +131,53 @@ class BookCoinServiceTest {
 
         assertEquals(12_000L, bookCoinService.getBalance(user));
         assertEquals(1, helper.countLedgerRows(CoinTransactionType.CONSIGN_REWARD.name(), String.valueOf(usedBookId)));
+    }
+
+    @Test
+    void testFindConsignRewardsByBookIdsMatchesOwnerAndExcludesUnrewarded() throws Exception {
+        String owner = helper.createTestUser("reward_owner", 0L);
+        String otherUser = helper.createTestUser("reward_other", 0L);
+        String orderId = helper.createTestOrder(otherUser, 200_000.0, 0, "COMPLETED");
+
+        long rewardedBookId = helper.insertDirectUsedBook(owner, 150_000, 95_000, 85,
+                ConsignmentStatus.SOLD.name(), null, orderId);
+        long unrewardedBookId = helper.insertDirectUsedBook(owner, 120_000, 70_000, 80,
+                ConsignmentStatus.SOLD.name(), null, orderId);
+        long otherOwnerBookId = helper.insertDirectUsedBook(otherUser, 110_000, 60_000, 80,
+                ConsignmentStatus.SOLD.name(), null, orderId);
+
+        try (Connection con = DBUtil.getConnection()) {
+            con.setAutoCommit(false);
+            assertTrue(bookCoinService.rewardConsignor(con, rewardedBookId, orderId));
+            assertTrue(bookCoinService.rewardConsignor(con, otherOwnerBookId, orderId));
+            con.commit();
+        }
+
+        Map<Long, Long> rewards = bookCoinService.findConsignRewardsByBookIds(
+                owner, Arrays.asList(rewardedBookId, unrewardedBookId, otherOwnerBookId, rewardedBookId, -1L, null));
+        assertEquals(1, rewards.size());
+        assertEquals(9_500L, rewards.get(rewardedBookId));
+        assertFalse(rewards.containsKey(unrewardedBookId));
+        assertFalse(rewards.containsKey(otherOwnerBookId));
+
+        assertTrue(bookCoinService.findConsignRewardsByBookIds(owner, Collections.emptyList()).isEmpty());
+        assertTrue(bookCoinService.findConsignRewardsByBookIds(null, Arrays.asList(rewardedBookId)).isEmpty());
+    }
+
+    @Test
+    void testFindConsignedBookTitlesReturnsMatchingTitlesInBatch() throws Exception {
+        String owner = helper.createTestUser("title_owner", 0L);
+        long id1 = helper.insertDirectUsedBook(owner, 100_000, 50_000, 80,
+                ConsignmentStatus.LISTED.name(), null, null);
+        long id2 = helper.insertDirectUsedBook(owner, 120_000, 60_000, 85,
+                ConsignmentStatus.SOLD.name(), null, null);
+
+        Map<Long, String> titles = bookCoinService.findConsignedBookTitles(
+                Arrays.asList(id1, id2, id1, 999_999_999L, null));
+        assertEquals(2, titles.size());
+        assertEquals("T_Book", titles.get(id1));
+        assertEquals("T_Book", titles.get(id2));
+        assertTrue(bookCoinService.findConsignedBookTitles(Collections.emptyList()).isEmpty());
     }
 
     private boolean runConcurrentReward(long usedBookId, String orderId,

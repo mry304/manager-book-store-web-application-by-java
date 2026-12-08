@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="java.text.NumberFormat, java.util.Locale, com.bittercode.model.UserRole, com.bittercode.util.StoreUtil" %>
+<%@ page import="java.text.NumberFormat, java.util.Locale, com.bittercode.model.Order, com.bittercode.model.UserRole, com.bittercode.service.OrderService, com.bittercode.service.impl.OrderServiceImpl, com.bittercode.util.StoreUtil" %>
 <%
     if (!StoreUtil.isLoggedIn(UserRole.CUSTOMER, session) && !StoreUtil.isLoggedIn(UserRole.SELLER, session)) {
         response.sendRedirect("CustomerLogin.html");
@@ -8,6 +8,9 @@
     Long orderCode = (Long) request.getAttribute("orderCode");
     String orderId = (String) request.getAttribute("orderId");
     Double totalAmount = (Double) request.getAttribute("totalAmount");
+    Double goodsTotal = (Double) request.getAttribute("goodsTotal");
+    Long coinsUsedObj = (Long) request.getAttribute("coinsUsed");
+    long coinsUsed = coinsUsedObj != null ? coinsUsedObj : 0L;
     String qrCode = (String) request.getAttribute("qrCode");
     String checkoutUrl = (String) request.getAttribute("checkoutUrl");
     String accountNumber = (String) request.getAttribute("accountNumber");
@@ -24,10 +27,33 @@
     if (orderId == null && orderCode != null) {
         orderId = "ORD" + orderCode;
     }
+    if ((coinsUsedObj == null || totalAmount == null || goodsTotal == null) && (orderId != null || orderCode != null)) {
+        try {
+            OrderService orderService = new OrderServiceImpl();
+            Order loadedOrder = orderId != null ? orderService.getOrderById(orderId) : orderService.getOrderByOrderCode(orderCode);
+            if (loadedOrder != null) {
+                if (totalAmount == null) {
+                    totalAmount = loadedOrder.getTotalAmount();
+                }
+                if (coinsUsedObj == null) {
+                    coinsUsed = loadedOrder.getCoinsUsed();
+                }
+                if (goodsTotal == null) {
+                    goodsTotal = loadedOrder.getTotalAmount() + loadedOrder.getCoinsUsed();
+                }
+            }
+        } catch (Exception ignored) {}
+    }
     if (totalAmount == null) {
         totalAmount = 0.0;
     }
-    String formattedAmount = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).format(totalAmount) + " đ";
+    if (goodsTotal == null) {
+        goodsTotal = totalAmount + coinsUsed;
+    }
+    NumberFormat viFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN"));
+    String formattedAmount = viFormat.format(totalAmount) + " đ";
+    String formattedGoodsTotal = viFormat.format(goodsTotal) + " đ";
+    String formattedCoinsUsed = viFormat.format(coinsUsed) + " đ";
 %>
 <!DOCTYPE html>
 <html lang="vi">
@@ -272,9 +298,9 @@
             <div class="qr-checkout-grid">
                 <!-- Column 1: QR Display -->
                 <div class="qr-card-box">
-                    <div class="qr-status-pill">
+                    <div class="qr-status-pill" id="qrStatusPill">
                         <span class="pulse-dot"></span>
-                        <span>Đang chờ chuyển khoản...</span>
+                        <span id="qrStatusText">Đang chờ chuyển khoản...</span>
                     </div>
                     <h3 style="font-family:'Playfair Display',serif; font-size:1.4rem; font-weight:700; color:#2b2825; margin-bottom:4px;">
                         Quét mã VietQR
@@ -283,7 +309,18 @@
                         Hỗ trợ tất cả ứng dụng Ngân hàng &amp; Ví MoMo
                     </p>
 
-                    <div class="qr-image-wrapper">
+                    <div id="expiredNoticeBox" style="display:none; margin:16px 0; padding:18px; border-radius:14px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; text-align:center;">
+                        <div style="font-weight:800; font-size:1.05rem; margin-bottom:6px;">Đơn đã hết hạn thanh toán</div>
+                        <p style="font-size:0.88rem; margin:0 0 14px; color:#7f1d1d;">
+                            Liên kết thanh toán đã quá thời hạn 15 phút và đơn hàng đã đóng.
+                        </p>
+                        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                            <a href="orders" class="btn-checkout-shelf" style="padding:8px 16px; font-size:0.86rem;">Xem danh sách đơn hàng</a>
+                            <a href="cart" class="btn-pill-secondary" style="padding:8px 16px; font-size:0.86rem;">Về giỏ hàng</a>
+                        </div>
+                    </div>
+
+                    <div class="qr-image-wrapper" id="qrImageWrapper">
                         <div id="qrCodeContainer" style="width:270px;height:270px;display:flex;align-items:center;justify-content:center;"></div>
                     </div>
 
@@ -327,9 +364,25 @@
                         </div>
                     </div>
 
+                    <% if (coinsUsed > 0) { %>
                     <div class="transfer-field">
                         <div>
-                            <div class="transfer-label">Số tiền cần thanh toán</div>
+                            <div class="transfer-label">Tiền hàng</div>
+                            <div class="transfer-val"><%= formattedGoodsTotal %></div>
+                        </div>
+                    </div>
+
+                    <div class="transfer-field" style="background:#f0fdf4; border-color:#bbf7d0;">
+                        <div>
+                            <div class="transfer-label" style="color:#166534;">Giảm bằng Book Coins</div>
+                            <div class="transfer-val" style="color:#15803d;">-<%= formattedCoinsUsed %></div>
+                        </div>
+                    </div>
+                    <% } %>
+
+                    <div class="transfer-field">
+                        <div>
+                            <div class="transfer-label"><%= coinsUsed > 0 ? "Cần thanh toán" : "Số tiền cần thanh toán" %></div>
                             <div class="transfer-val highlight" id="valAmount"><%= (long) (double) totalAmount %></div>
                         </div>
                         <div style="display:flex; align-items:center;">
@@ -487,30 +540,66 @@ var countdownInterval = setInterval(function() {
 
 // Polling check order status every 3 seconds
 var orderCode = '<%= orderCode != null ? orderCode : 0 %>';
-var isRedirecting = false;
+var isPollingStopped = false;
+var pollInterval = null;
+
+function handleExpiredOrderUi() {
+    isPollingStopped = true;
+    if (pollInterval) clearInterval(pollInterval);
+    if (countdownInterval) clearInterval(countdownInterval);
+    if (timerEl) {
+        timerEl.innerText = 'Đã hết hạn';
+        timerEl.style.color = '#991b1b';
+    }
+    var statusPill = document.getElementById('qrStatusPill');
+    var statusText = document.getElementById('qrStatusText');
+    if (statusPill) {
+        statusPill.style.background = '#fee2e2';
+        statusPill.style.color = '#991b1b';
+    }
+    if (statusText) {
+        statusText.innerText = 'Đơn đã hết hạn thanh toán';
+    }
+    var qrWrap = document.getElementById('qrImageWrapper');
+    if (qrWrap) {
+        qrWrap.style.opacity = '0.28';
+        qrWrap.style.pointerEvents = 'none';
+    }
+    var expBox = document.getElementById('expiredNoticeBox');
+    if (expBox) {
+        expBox.style.display = 'block';
+    }
+}
+
+function checkOrderStatusOnce() {
+    if (isPollingStopped) return;
+    fetch('api/check-order-status?orderCode=' + orderCode)
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (!data) return;
+            if (data.status === 'EXPIRED' || data.isExpired === true) {
+                handleExpiredOrderUi();
+                return;
+            }
+            if (data.status === 'CONFIRMED' || data.isPaid === true) {
+                isPollingStopped = true;
+                clearInterval(pollInterval);
+                clearInterval(countdownInterval);
+                var overlay = document.getElementById('successOverlay');
+                if (overlay) { overlay.style.display = 'flex'; }
+                setTimeout(function() {
+                    window.location.href = 'payment-success.jsp?orderCode=' + orderCode;
+                }, 1800);
+            }
+        })
+        .catch(function(err) {
+            console.log('[Polling] Check status pending...');
+        });
+}
 
 if (orderCode > 0) {
-    var pollInterval = setInterval(function() {
-        if (isRedirecting) return;
-        fetch('api/check-order-status?orderCode=' + orderCode)
-            .then(function(res) { return res.json(); })
-            .then(function(data) {
-                if (data && (data.status === 'CONFIRMED' || data.isPaid === true)) {
-                    clearInterval(pollInterval);
-                    clearInterval(countdownInterval);
-                    isRedirecting = true;
-                    // Show success modal
-                    var overlay = document.getElementById('successOverlay');
-                    if (overlay) { overlay.style.display = 'flex'; }
-                    setTimeout(function() {
-                        window.location.href = 'payment-success.jsp?orderCode=' + orderCode;
-                    }, 1800);
-                }
-            })
-            .catch(function(err) {
-                console.log('[Polling] Check status pending...');
-            });
-    }, 3000);
+    checkOrderStatusOnce();
+    pollInterval = setInterval(checkOrderStatusOnce, 3000);
 }
 </script>
 </body>

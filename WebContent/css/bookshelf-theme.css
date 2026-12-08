@@ -752,11 +752,23 @@ body.customer-bookshelf-body {
   font-weight: 700;
   font-size: 0.82rem;
 }
+.badge-order-expired {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
+  background: #f3f4f6;
+  color: #4b5563;
+  border: 1px solid #d1d5db;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
 
 /* Order Filter Tabs Navigation */
 .order-filter-nav {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 9px;
   margin-bottom: 26px;
   padding: 9px;

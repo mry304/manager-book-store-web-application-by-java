@@ -83,7 +83,7 @@ public class AdminStatisticsServlet extends HttpServlet {
         try (Connection con = DBUtil.getConnection()) {
 
             // 1. Total Revenue
-            try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE status != 'CANCELLED'")) {
+            try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED')")) {
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) totalRevenue = rs.getDouble(1);
                 }
@@ -157,7 +157,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                     + "COALESCE(SUM(total_amount), 0) AS daily_rev, "
                     + "COUNT(*) AS daily_cnt "
                     + "FROM orders "
-                    + "WHERE status != 'CANCELLED' "
+                    + "WHERE status NOT IN ('CANCELLED', 'EXPIRED') "
                     + "GROUP BY DATE(order_date), DATE_FORMAT(order_date, '%d/%m') "
                     + "ORDER BY DATE(order_date) ASC LIMIT 10";
 
@@ -390,7 +390,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 filterLabel = "Ngày " + date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
 
                 // 1. Revenue & Orders
-                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status != 'CANCELLED' AND DATE(order_date) = ?";
+                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND DATE(order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlRev)) {
                     ps.setString(1, date.toString());
                     try (ResultSet rs = ps.executeQuery()) {
@@ -402,7 +402,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 }
 
                 // 2. Books Sold
-                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status != 'CANCELLED' AND DATE(o.order_date) = ?";
+                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED') AND DATE(o.order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlBooks)) {
                     ps.setString(1, date.toString());
                     try (ResultSet rs = ps.executeQuery()) {
@@ -416,7 +416,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 String[] timeSlots = new String[]{"00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:59"};
                 double[] slotAmounts = new double[timeSlots.length];
 
-                String sqlTimeline = "SELECT HOUR(order_date) AS hr, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status != 'CANCELLED' AND DATE(order_date) = ? GROUP BY HOUR(order_date)";
+                String sqlTimeline = "SELECT HOUR(order_date) AS hr, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND DATE(order_date) = ? GROUP BY HOUR(order_date)";
                 try (PreparedStatement ps = con.prepareStatement(sqlTimeline)) {
                     ps.setString(1, date.toString());
                     try (ResultSet rs = ps.executeQuery()) {
@@ -452,7 +452,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 filterLabel = String.format(Locale.US, "Tháng %02d/%d", month, year);
 
                 // 1. Revenue & Orders
-                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status != 'CANCELLED' AND MONTH(order_date) = ? AND YEAR(order_date) = ?";
+                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND MONTH(order_date) = ? AND YEAR(order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlRev)) {
                     ps.setInt(1, month);
                     ps.setInt(2, year);
@@ -465,7 +465,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 }
 
                 // 2. Books Sold
-                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status != 'CANCELLED' AND MONTH(o.order_date) = ? AND YEAR(o.order_date) = ?";
+                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED') AND MONTH(o.order_date) = ? AND YEAR(o.order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlBooks)) {
                     ps.setInt(1, month);
                     ps.setInt(2, year);
@@ -480,7 +480,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 int daysInMonth = YearMonth.of(year, month).lengthOfMonth();
                 double[] dayAmounts = new double[daysInMonth + 1];
 
-                String sqlTimeline = "SELECT DAY(order_date) AS d, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status != 'CANCELLED' AND MONTH(order_date) = ? AND YEAR(order_date) = ? GROUP BY DAY(order_date)";
+                String sqlTimeline = "SELECT DAY(order_date) AS d, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND MONTH(order_date) = ? AND YEAR(order_date) = ? GROUP BY DAY(order_date)";
                 try (PreparedStatement ps = con.prepareStatement(sqlTimeline)) {
                     ps.setInt(1, month);
                     ps.setInt(2, year);
@@ -512,7 +512,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 filterLabel = "Quý " + quarter + "/" + year;
 
                 // 1. Revenue & Orders
-                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status != 'CANCELLED' AND QUARTER(order_date) = ? AND YEAR(order_date) = ?";
+                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND QUARTER(order_date) = ? AND YEAR(order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlRev)) {
                     ps.setInt(1, quarter);
                     ps.setInt(2, year);
@@ -525,7 +525,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 }
 
                 // 2. Books Sold
-                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status != 'CANCELLED' AND QUARTER(o.order_date) = ? AND YEAR(o.order_date) = ?";
+                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED') AND QUARTER(o.order_date) = ? AND YEAR(o.order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlBooks)) {
                     ps.setInt(1, quarter);
                     ps.setInt(2, year);
@@ -539,7 +539,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 // 3. Timeline for quarter: 3 months
                 int startM = (quarter - 1) * 3 + 1;
                 Map<Integer, Double> qMap = new HashMap<>();
-                String sqlTimeline = "SELECT MONTH(order_date) AS m, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status != 'CANCELLED' AND QUARTER(order_date) = ? AND YEAR(order_date) = ? GROUP BY MONTH(order_date)";
+                String sqlTimeline = "SELECT MONTH(order_date) AS m, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND QUARTER(order_date) = ? AND YEAR(order_date) = ? GROUP BY MONTH(order_date)";
                 try (PreparedStatement ps = con.prepareStatement(sqlTimeline)) {
                     ps.setInt(1, quarter);
                     ps.setInt(2, year);
@@ -565,7 +565,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 filterLabel = "Năm " + year;
 
                 // 1. Revenue & Orders
-                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status != 'CANCELLED' AND YEAR(order_date) = ?";
+                String sqlRev = "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND YEAR(order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlRev)) {
                     ps.setInt(1, year);
                     try (ResultSet rs = ps.executeQuery()) {
@@ -577,7 +577,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 }
 
                 // 2. Books Sold
-                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status != 'CANCELLED' AND YEAR(o.order_date) = ?";
+                String sqlBooks = "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED') AND YEAR(o.order_date) = ?";
                 try (PreparedStatement ps = con.prepareStatement(sqlBooks)) {
                     ps.setInt(1, year);
                     try (ResultSet rs = ps.executeQuery()) {
@@ -589,7 +589,7 @@ public class AdminStatisticsServlet extends HttpServlet {
 
                 // 3. Timeline for year: 12 months
                 Map<Integer, Double> yMap = new HashMap<>();
-                String sqlTimeline = "SELECT MONTH(order_date) AS m, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status != 'CANCELLED' AND YEAR(order_date) = ? GROUP BY MONTH(order_date)";
+                String sqlTimeline = "SELECT MONTH(order_date) AS m, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND YEAR(order_date) = ? GROUP BY MONTH(order_date)";
                 try (PreparedStatement ps = con.prepareStatement(sqlTimeline)) {
                     ps.setInt(1, year);
                     try (ResultSet rs = ps.executeQuery()) {
@@ -606,7 +606,7 @@ public class AdminStatisticsServlet extends HttpServlet {
 
             } else {
                 filterLabel = "Toàn bộ thời gian";
-                try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status != 'CANCELLED'")) {
+                try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED')")) {
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
                             periodRevenue = rs.getDouble(1);
@@ -615,7 +615,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                     }
                 }
 
-                try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status != 'CANCELLED'")) {
+                try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED')")) {
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) periodBooksSold = rs.getInt(1);
                     }
@@ -624,7 +624,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 String revQuery = "SELECT DATE_FORMAT(order_date, '%d/%m') AS day_label, "
                         + "COALESCE(SUM(total_amount), 0) AS daily_rev "
                         + "FROM orders "
-                        + "WHERE status != 'CANCELLED' "
+                        + "WHERE status NOT IN ('CANCELLED', 'EXPIRED') "
                         + "GROUP BY DATE(order_date), DATE_FORMAT(order_date, '%d/%m') "
                         + "ORDER BY DATE(order_date) ASC LIMIT 10";
                 try (PreparedStatement ps = con.prepareStatement(revQuery);

@@ -80,6 +80,7 @@ public class OrdersServlet extends HttpServlet {
             int countShipping = getOrderCount(username, isCustomer, "SHIPPING");
             int countCompleted = getOrderCount(username, isCustomer, "COMPLETED");
             int countCancelled = getOrderCount(username, isCustomer, "CANCELLED");
+            int countExpired = getOrderCount(username, isCustomer, "EXPIRED");
             boolean hasSellerSearch = isSeller && (!searchKeyword.isEmpty() || !dateFrom.isEmpty() || !dateTo.isEmpty());
             int filteredCount = hasSellerSearch
                     ? orderService.getSearchOrderCount(currentFilter, searchKeyword, dateFrom, dateTo)
@@ -109,6 +110,7 @@ public class OrdersServlet extends HttpServlet {
             renderFilterBtn(pw, "SHIPPING", "Đang giao", countShipping, currentFilter);
             renderFilterBtn(pw, "COMPLETED", "Hoàn thành", countCompleted, currentFilter);
             renderFilterBtn(pw, "CANCELLED", "Đã hủy", countCancelled, currentFilter);
+            renderFilterBtn(pw, "EXPIRED", "Hết hạn", countExpired, currentFilter);
             pw.println("    </nav>");
 
             if (isSeller) {
@@ -173,7 +175,12 @@ public class OrdersServlet extends HttpServlet {
                     pw.println("            </ul></td>");
 
                     // Total Amount
-                    pw.println("            <td class=\"price-cell\">" + StoreUtil.formatPrice(order.getTotalAmount()) + "</td>");
+                    pw.println("            <td class=\"price-cell\">" + StoreUtil.formatPrice(order.getTotalAmount()));
+                    if (order.getCoinsUsed() > 0) {
+                        pw.println("              <div style=\"font-size:0.78rem; color:#15803d; font-weight:500; margin-top:2px;\">Giảm bằng Book Coins: -"
+                                + String.format(java.util.Locale.GERMANY, "%,d", order.getCoinsUsed()) + "</div>");
+                    }
+                    pw.println("            </td>");
 
                     // Status Badge & Extra Status Info
                     pw.println("            <td>");
@@ -205,6 +212,13 @@ public class OrdersServlet extends HttpServlet {
                         pw.println("                <strong>Hủy bởi:</strong> " + byWho + "<br>");
                         pw.println("                <strong>Lý do:</strong> " + reasonText + "<br>");
                         pw.println("                <small style=\"color:#15803d;\">&#10003; Đã hoàn kho sách</small>");
+                        printRefundedCoinsLine(pw, order);
+                        pw.println("              </div>");
+                    } else if (st == OrderStatus.EXPIRED) {
+                        String reasonText = order.getCancelReason() != null ? order.getCancelReason() : "Quá hạn thanh toán";
+                        pw.println("              <div class=\"order-meta-box order-meta-cancelled\" style=\"background:#f3f4f6; border-color:#d1d5db; color:#4b5563;\">");
+                        pw.println("                <strong>Lý do:</strong> " + escapeHtml(reasonText));
+                        printRefundedCoinsLine(pw, order);
                         pw.println("              </div>");
                     }
                     pw.println("            </td>");
@@ -229,6 +243,8 @@ public class OrdersServlet extends HttpServlet {
                             pw.println("                <span style=\"font-size:0.82rem; color:#15803d; font-weight:600;\">&#10003; Giao dịch hoàn tất</span>");
                         } else if (st == OrderStatus.CANCELLED) {
                             pw.println("                <span style=\"font-size:0.8rem; color:var(--text-muted);\">Đơn đã đóng</span>");
+                        } else if (st == OrderStatus.EXPIRED) {
+                            pw.println("                <span style=\"font-size:0.8rem; color:#4b5563;\">Hết hạn thanh toán</span>");
                         }
                     } else if (isSeller) {
                         // Seller Actions
@@ -262,6 +278,8 @@ public class OrdersServlet extends HttpServlet {
                             pw.println("                <span style=\"font-size:0.82rem; color:#15803d; font-weight:600;\">&#10003; Đã hoàn thành</span>");
                         } else if (st == OrderStatus.CANCELLED) {
                             pw.println("                <span style=\"font-size:0.8rem; color:var(--text-muted);\">Đã hoàn kho</span>");
+                        } else if (st == OrderStatus.EXPIRED) {
+                            pw.println("                <span style=\"font-size:0.8rem; color:#4b5563;\">Hết hạn thanh toán</span>");
                         }
                     }
 
@@ -408,6 +426,7 @@ public class OrdersServlet extends HttpServlet {
         if ("SHIPPING".equals(statusKey)) return "&#128666;";
         if ("COMPLETED".equals(statusKey)) return "&#10004;";
         if ("CANCELLED".equals(statusKey)) return "&#10005;";
+        if ("EXPIRED".equals(statusKey)) return "&#9200;";
         return "&#128203;";
     }
 
@@ -457,5 +476,12 @@ public class OrdersServlet extends HttpServlet {
         pw.println("    </form>");
         pw.println("  </div>");
         pw.println("</div>");
+    }
+
+    private void printRefundedCoinsLine(PrintWriter pw, Order order) {
+        if (order != null && order.getCoinsUsed() > 0) {
+            String formattedCoins = String.format(java.util.Locale.GERMANY, "%,d", order.getCoinsUsed());
+            pw.println("<br><small style=\"color:#15803d;\">Đã hoàn " + escapeHtml(formattedCoins) + " Book Coins</small>");
+        }
     }
 }

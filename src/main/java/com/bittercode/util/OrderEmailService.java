@@ -124,11 +124,16 @@ public final class OrderEmailService {
     private String buildConfirmationHtml(Order order) {
         String details = buildItemsRows(order);
         String orderUrl = EmailConfig.get("APP_BASE_URL", "").replaceAll("/+$", "") + "/orders";
+        String coinDiscountRow = order.getCoinsUsed() > 0
+                ? "<div style=\"display:flex;justify-content:space-between;padding:10px 0 0;color:#15803d;font-size:14px;\"><span>Giảm bằng Book Coins</span><strong>-"
+                        + money(order.getCoinsUsed()) + "</strong></div>"
+                : "";
         return emailLayout("Đặt hàng thành công", "Cảm ơn bạn đã tin tưởng BOOKS! Đơn hàng của bạn đã được ghi nhận.",
                 "#b97831", "Chờ xác nhận", order,
                 "<table role=\"presentation\" class=\"items\"><thead><tr><th>Sách</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>"
                         +
                         "<tbody>" + details + "</tbody></table>" +
+                        coinDiscountRow +
                         "<div class=\"total\"><span>Tổng thanh toán</span><strong>" + money(order.getTotalAmount())
                         + "</strong></div>" +
                         "<p class=\"button-wrap\"><a class=\"button\" href=\"" + escapeAttribute(orderUrl)

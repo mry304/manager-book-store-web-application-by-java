@@ -143,6 +143,7 @@ final class ConsignmentTestHelper {
                 execDelete(con, "DELETE FROM admin_notifications WHERE ref_id = ?", String.valueOf(id));
             }
             for (String orderId : orderIds) {
+                execDelete(con, "DELETE FROM admin_notifications WHERE ref_id = ?", orderId);
                 execDelete(con, "DELETE FROM coin_transactions WHERE ref_id = ? OR order_id = ?", orderId, orderId);
                 execDelete(con, "DELETE FROM order_details WHERE order_id = ?", orderId);
                 execDelete(con, "DELETE FROM orders WHERE order_id = ?", orderId);

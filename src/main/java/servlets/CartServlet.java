@@ -3,7 +3,10 @@ package servlets;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -15,9 +18,12 @@ import jakarta.servlet.http.HttpSession;
 import com.bittercode.constant.BookStoreConstants;
 import com.bittercode.model.Book;
 import com.bittercode.model.Cart;
+import com.bittercode.model.UsedBook;
 import com.bittercode.model.UserRole;
 import com.bittercode.service.BookService;
+import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.impl.BookServiceImpl;
+import com.bittercode.service.impl.ConsignmentServiceImpl;
 import com.bittercode.util.StoreUtil;
 
 import java.util.logging.Level;
@@ -27,6 +33,7 @@ public class CartServlet extends HttpServlet {
 
 
     BookService bookService = new BookServiceImpl();
+    ConsignmentService consignmentService = new ConsignmentServiceImpl();
 
     public void service(HttpServletRequest req, HttpServletResponse res) throws IOException, ServletException {
         PrintWriter pw = res.getWriter();
@@ -60,10 +67,26 @@ public class CartServlet extends HttpServlet {
 
             // Set the active tab as cart and render cart count badge
             StoreUtil.setActiveTab(pw, "cart", session);
+            String cartNotice = (String) session.getAttribute("cartNotice");
+            if (cartNotice != null) {
+                session.removeAttribute("cartNotice");
+            }
 
             // Read the books from the database with the respective bookIds
             List<Book> books = bookService.getBooksByCommaSeperatedBookIds(bookIds);
             List<Cart> cartItems = new ArrayList<Cart>();
+            Map<String, UsedBook> listedUsedMap = Collections.emptyMap();
+            Set<String> consignedBarcodes = Collections.emptySet();
+            if (books != null && !books.isEmpty()) {
+                List<String> barcodes = new ArrayList<>(books.size());
+                for (Book b : books) {
+                    if (b.getBarcode() != null) {
+                        barcodes.add(b.getBarcode());
+                    }
+                }
+                listedUsedMap = consignmentService.findListedByBarcodes(barcodes);
+                consignedBarcodes = consignmentService.findUsedBookBarcodes(barcodes);
+            }
 
             pw.println("<div class=\"bookshelf-page-container\">");
             pw.println("  <div class=\"bookshelf-page-card\">");
@@ -71,6 +94,10 @@ public class CartServlet extends HttpServlet {
             pw.println("      <h1>Giỏ Hàng Của Bạn</h1>");
             pw.println("      <p>Kiểm tra các đầu sách đã chọn trước khi tiến hành thanh toán.</p>");
             pw.println("    </header>");
+            if (cartNotice != null && !cartNotice.trim().isEmpty()) {
+                pw.println("    <div class=\"alert alert-warning text-center\" style=\"border-radius:12px; margin-bottom:18px; font-weight:600;\">"
+                        + escapeHtml(cartNotice) + "</div>");
+            }
 
             double amountToPay = 0;
 
@@ -101,10 +128,15 @@ public class CartServlet extends HttpServlet {
                     if (session.getAttribute("qty_" + book.getBarcode()) != null) {
                         qty = (int) session.getAttribute("qty_" + book.getBarcode());
                     }
+                    boolean isConsigned = consignedBarcodes.contains(book.getBarcode());
+                    if (isConsigned && qty > 1) {
+                        qty = 1;
+                        session.setAttribute("qty_" + book.getBarcode(), 1);
+                    }
                     Cart cart = new Cart(book, qty);
                     cartItems.add(cart);
                     amountToPay += (qty * book.getPrice());
-                    pw.println(getRowData(cart));
+                    pw.println(getRowData(cart, listedUsedMap.get(book.getBarcode()), isConsigned));
                 }
 
                 pw.println("        </tbody>");
@@ -139,21 +171,37 @@ public class CartServlet extends HttpServlet {
     }
 
     public String getRowData(Cart cart) {
+        return getRowData(cart, null, false);
+    }
+
+    public String getRowData(Cart cart, UsedBook usedInfo, boolean isConsigned) {
         Book book = cart.getBook();
+        String safeBarcode = escapeHtml(book.getBarcode());
+        int maxAllowed = isConsigned ? Math.min(1, book.getQuantity()) : book.getQuantity();
+        String usedBadge = "";
+        if (usedInfo != null) {
+            usedBadge = "<div style='margin-top:4px;'><span style='display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fde68a; border-radius:999px; font-size:0.72rem; font-weight:700; padding:1px 8px;'>Sách cũ &middot; "
+                    + usedInfo.getConditionPercent() + "%</span></div>";
+        } else if (isConsigned) {
+            usedBadge = "<div style='margin-top:4px;'><span style='display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fde68a; border-radius:999px; font-size:0.72rem; font-weight:700; padding:1px 8px;'>Sách cũ</span></div>";
+        }
+        String plusDisabled = (isConsigned && cart.getQuantity() >= 1)
+                ? " disabled title=\"Sách cũ ký gửi chỉ có tối đa 1 cuốn\""
+                : " title=\"Tăng một\"";
         return "    <tr>"
-                + "      <td><strong>" + book.getBarcode() + "</strong></td>"
-                + "      <td class=\"book-title-cell\">" + book.getName() + "</td>"
-                + "      <td>" + book.getAuthor() + "</td>"
+                + "      <td><strong>" + safeBarcode + "</strong></td>"
+                + "      <td class=\"book-title-cell\">" + escapeHtml(book.getName()) + usedBadge + "</td>"
+                + "      <td>" + escapeHtml(book.getAuthor()) + "</td>"
                 + "      <td class=\"price-cell\">" + StoreUtil.formatPrice(book.getPrice()) + "</td>"
                 + "      <td style=\"text-align:center;\">"
                 + "        <form method='post' action='cart' class='cart-stepper'>"
                 + "          <button type='submit' name='removeFromCart' class=\"stepper-btn minus\" title=\"Giảm một\">&minus;</button>"
-                + "          <input type='hidden' name='selectedBookId' value='" + book.getBarcode() + "'/>"
+                + "          <input type='hidden' name='selectedBookId' value='" + safeBarcode + "'/>"
                 + "          <label class='stepper-quantity-field' title='Nhập số lượng rồi nhấn Enter hoặc rời khỏi ô'>"
-                + "          <span>SL</span><input type='number' name='quantity' class='stepper-qty-input' value='" + cart.getQuantity() + "' min='1' max='" + book.getQuantity() + "' inputmode='numeric' aria-label='Số lượng " + escapeHtml(book.getName()) + "' onkeydown=\"if(event.key==='Enter'){event.preventDefault();this.form.requestSubmit(this.form.querySelector('.quantity-update'));}\" onblur=\"this.form.requestSubmit(this.form.querySelector('.quantity-update'));\">"
+                + "          <span>SL</span><input type='number' name='quantity' class='stepper-qty-input' value='" + cart.getQuantity() + "' min='1' max='" + maxAllowed + "' inputmode='numeric' aria-label='Số lượng " + escapeHtml(book.getName()) + "' onkeydown=\"if(event.key==='Enter'){event.preventDefault();this.form.requestSubmit(this.form.querySelector('.quantity-update'));}\" onblur=\"this.form.requestSubmit(this.form.querySelector('.quantity-update'));\">"
                 + "          </label>"
                 + "          <button type='submit' name='setQuantity' class=\"quantity-update\" hidden aria-label=\"Cập nhật số lượng\"></button>"
-                + "          <button type='submit' name='addToCart' class=\"stepper-btn plus\" title=\"Tăng một\">&plus;</button>"
+                + "          <button type='submit' name='addToCart' class=\"stepper-btn plus\"" + plusDisabled + ">&plus;</button>"
                 + "        </form>"
                 + "      </td>"
                 + "      <td class=\"price-cell\"><strong>" + StoreUtil.formatPrice(book.getPrice() * cart.getQuantity()) + "</strong></td>"

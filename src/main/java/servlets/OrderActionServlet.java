@@ -120,6 +120,7 @@ public class OrderActionServlet extends HttpServlet {
                     sendResponse(res, isJsonRequest, false, "Chỉ quản trị viên mới có quyền duyệt đơn", "orders");
                     return;
                 }
+                // updateOrderStatusBySeller ném StoreException nếu đơn PayOS PENDING => propagate lên outer catch
                 boolean ok = orderService.updateOrderStatusBySeller(orderId, OrderStatus.CONFIRMED.name(), null);
                 if (ok) {
                     String ghnMsg = "";

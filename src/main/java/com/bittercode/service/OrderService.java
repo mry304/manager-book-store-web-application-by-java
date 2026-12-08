@@ -12,9 +12,17 @@ public interface OrderService {
     public String createOrder(String username, List<Cart> cartItems, double totalAmount,
                               String shippingEmail, String shippingAddress, String paymentMethod) throws StoreException;
 
+    public String createOrder(String username, List<Cart> cartItems, double totalAmount,
+                              String shippingEmail, String shippingAddress, String paymentMethod,
+                              long coinsToUse) throws StoreException;
+
     public String createOrderWithCode(String username, List<Cart> cartItems, double totalAmount,
                                       String shippingEmail, String shippingAddress, String paymentMethod,
                                       long orderCode) throws StoreException;
+
+    public String createOrderWithCode(String username, List<Cart> cartItems, double totalAmount,
+                                      String shippingEmail, String shippingAddress, String paymentMethod,
+                                      long orderCode, long coinsToUse) throws StoreException;
 
     public Order getOrderById(String orderId) throws StoreException;
 
@@ -45,6 +53,8 @@ public interface OrderService {
 
     public boolean cancelOrderByCustomer(String orderId, String username, String cancelReason) throws StoreException;
 
+    public boolean cancelOrderBySystem(String orderId, String cancelReason) throws StoreException;
+
     public boolean completeOrderByCustomer(String orderId, String username) throws StoreException;
 
     public boolean updateOrderStatusBySeller(String orderId, String newStatus, String cancelReason) throws StoreException;
@@ -61,4 +71,8 @@ public interface OrderService {
 
     public boolean updateOrderFromGHNWebhook(String ghnOrderCode, String ghnStatus,
                                              String eventTimeIso, String rawPayload) throws StoreException;
+
+    public boolean expireSinglePayOsOrder(String orderId) throws StoreException;
+
+    public int expireOverduePayOsOrders() throws StoreException;
 }

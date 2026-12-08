@@ -8,8 +8,11 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -582,6 +585,205 @@ public class ConsignmentServiceImpl implements ConsignmentService {
             LOGGER.log(Level.SEVERE, "Error relisting used_books for order " + normalizedOrderId, e);
             throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    @Override
+    public void assertUsedBooksPurchasable(Connection con, String username, List<PurchaseLine> lines)
+            throws StoreException {
+        if (con == null) {
+            throw new StoreException(ResponseCode.BAD_REQUEST);
+        }
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+
+        // Gom số lượng và sắp xếp tăng dần theo barcode để tránh deadlock khi khóa nhiều dòng đồng thời
+        Map<String, Integer> sortedRequestedQty = new TreeMap<>();
+        for (PurchaseLine line : lines) {
+            if (line == null || isBlank(line.getBarcode()) || line.getQuantity() <= 0) {
+                throw new StoreException(400, BookCoinPolicy.ERR_VALIDATION, "Thông tin sách đặt mua không hợp lệ.");
+            }
+            String barcode = line.getBarcode().trim();
+            sortedRequestedQty.merge(barcode, line.getQuantity(), Integer::sum);
+        }
+
+        String lockBookSql = "SELECT quantity, name FROM " + BooksDBConstants.TABLE_BOOK
+                + " WHERE " + BooksDBConstants.COLUMN_BARCODE + " = ? FOR UPDATE";
+        String lockUsedBookSql = "SELECT status, consignor_username, title FROM "
+                + ConsignmentDBConstants.TABLE_USED_BOOKS
+                + " WHERE book_barcode = ? FOR UPDATE";
+        String checkPendingHoldSql = "SELECT 1 FROM orders o"
+                + " INNER JOIN order_details od ON o.order_id = od.order_id"
+                + " WHERE od.book_barcode = ? AND o.status = 'PENDING'"
+                + " AND o.order_date >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? MINUTE)"
+                + " AND LOWER(o.username) <> LOWER(?) LIMIT 1";
+
+        String buyer = username != null ? username.trim() : "";
+
+        try {
+            Set<String> consignedBarcodes = findConsignedBarcodesInConnection(con, sortedRequestedQty.keySet());
+            if (consignedBarcodes.isEmpty()) {
+                return;
+            }
+            for (Map.Entry<String, Integer> entry : sortedRequestedQty.entrySet()) {
+                String barcode = entry.getKey();
+                if (!consignedBarcodes.contains(barcode)) {
+                    continue;
+                }
+                int requestedQty = entry.getValue();
+
+                int availableQty;
+                String bookName;
+                try (PreparedStatement psBook = con.prepareStatement(lockBookSql)) {
+                    psBook.setString(1, barcode);
+                    try (ResultSet rs = psBook.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new StoreException(409, BookCoinPolicy.ERR_OUT_OF_STOCK,
+                                    "Sách ký gửi không còn tồn tại trong kho.");
+                        }
+                        availableQty = rs.getInt(BooksDBConstants.COLUMN_QUANTITY);
+                        bookName = rs.getString(BooksDBConstants.COLUMN_NAME);
+                    }
+                }
+
+                String usedStatus;
+                String consignorUsername;
+                String usedTitle;
+                try (PreparedStatement psUsed = con.prepareStatement(lockUsedBookSql)) {
+                    psUsed.setString(1, barcode);
+                    try (ResultSet rs = psUsed.executeQuery()) {
+                        if (!rs.next()) {
+                            continue;
+                        }
+                        usedStatus = rs.getString("status");
+                        consignorUsername = rs.getString("consignor_username");
+                        usedTitle = rs.getString("title");
+                    }
+                }
+
+                String displayTitle = !isBlank(usedTitle) ? usedTitle : (!isBlank(bookName) ? bookName : barcode);
+
+                if (!isBlank(buyer) && !isBlank(consignorUsername)
+                        && buyer.equalsIgnoreCase(consignorUsername.trim())) {
+                    throw new StoreException(403, BookCoinPolicy.ERR_OWN_CONSIGNED_BOOK,
+                            "Bạn không thể mua sách \"" + displayTitle + "\" do chính mình ký gửi.");
+                }
+
+                if (!ConsignmentStatus.LISTED.name().equalsIgnoreCase(usedStatus) || availableQty < requestedQty) {
+                    throw new StoreException(409, BookCoinPolicy.ERR_OUT_OF_STOCK,
+                            "Sách cũ \"" + displayTitle + "\" đã hết hàng hoặc không đủ số lượng.");
+                }
+
+                try (PreparedStatement psHold = con.prepareStatement(checkPendingHoldSql)) {
+                    psHold.setString(1, barcode);
+                    psHold.setInt(2, BookCoinPolicy.PENDING_HOLD_MINUTES);
+                    psHold.setString(3, buyer);
+                    try (ResultSet rs = psHold.executeQuery()) {
+                        if (rs.next()) {
+                            throw new StoreException(409, BookCoinPolicy.ERR_BOOK_HELD,
+                                    "Sách cũ \"" + displayTitle + "\" đang được người dùng khác giữ chỗ thanh toán.");
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error checking consigned books purchasability", e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Override
+    public Map<String, UsedBook> findListedByBarcodes(List<String> barcodes) throws StoreException {
+        Map<String, UsedBook> map = new HashMap<>();
+        List<String> clean = sanitizeBarcodes(barcodes);
+        if (clean.isEmpty()) {
+            return map;
+        }
+        String placeholders = String.join(",", Collections.nCopies(clean.size(), "?"));
+        String sql = "SELECT id, book_barcode, condition_percent, description, status FROM "
+                + ConsignmentDBConstants.TABLE_USED_BOOKS
+                + " WHERE book_barcode IN (" + placeholders + ") AND status = ?";
+        try (Connection con = DBUtil.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            int idx = 1;
+            for (String b : clean) {
+                ps.setString(idx++, b);
+            }
+            ps.setString(idx, ConsignmentStatus.LISTED.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    UsedBook ub = new UsedBook();
+                    ub.setId(rs.getLong("id"));
+                    ub.setBookBarcode(rs.getString("book_barcode"));
+                    ub.setConditionPercent(rs.getInt("condition_percent"));
+                    ub.setDescription(rs.getString("description"));
+                    ub.setStatus(rs.getString("status"));
+                    map.put(ub.getBookBarcode(), ub);
+                }
+            }
+            return map;
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error batch-loading listed used books", e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Override
+    public boolean isConsignedBookBarcode(String barcode) throws StoreException {
+        if (isBlank(barcode)) {
+            return false;
+        }
+        return findUsedBookBarcodes(Collections.singletonList(barcode.trim())).contains(barcode.trim());
+    }
+
+    @Override
+    public Set<String> findUsedBookBarcodes(List<String> barcodes) throws StoreException {
+        List<String> clean = sanitizeBarcodes(barcodes);
+        if (clean.isEmpty()) {
+            return Collections.emptySet();
+        }
+        try (Connection con = DBUtil.getConnection()) {
+            return findConsignedBarcodesInConnection(con, clean);
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error checking consigned book barcodes", e);
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private Set<String> findConsignedBarcodesInConnection(Connection con, java.util.Collection<String> barcodes)
+            throws SQLException {
+        Set<String> result = new HashSet<>();
+        if (barcodes == null || barcodes.isEmpty()) {
+            return result;
+        }
+        String placeholders = String.join(",", Collections.nCopies(barcodes.size(), "?"));
+        String sql = "SELECT book_barcode FROM " + ConsignmentDBConstants.TABLE_USED_BOOKS
+                + " WHERE book_barcode IN (" + placeholders + ")";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            int idx = 1;
+            for (String b : barcodes) {
+                ps.setString(idx++, b);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(rs.getString("book_barcode"));
+                }
+            }
+        }
+        return result;
+    }
+
+    private List<String> sanitizeBarcodes(List<String> barcodes) {
+        if (barcodes == null || barcodes.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> clean = new ArrayList<>();
+        for (String b : barcodes) {
+            if (!isBlank(b)) {
+                clean.add(b.trim());
+            }
+        }
+        return clean;
     }
 
     private void validateSubmissionFields(String title, String author, int originalPrice, int resalePrice,
