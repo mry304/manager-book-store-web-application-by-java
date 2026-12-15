@@ -24,13 +24,125 @@
 		border-radius: 999px;
 		background: rgba(197, 137, 64, 0.16);
 		color: #8b5a1e;
-		font-size: 0.78rem;
+		font-size: 0.75rem;
 		font-weight: 700;
 		line-height: 1.2;
 	}
 	.pill-tabs a.active .book-coin-nav-badge {
 		background: rgba(255, 255, 255, 0.25);
 		color: #ffffff;
+	}
+	/* Responsive 7-item customer navbar: single row at >=1280px, smooth scroll row on <=1120px */
+	.bookshelf-header-wrap .navbar-bookshelf {
+		max-width: min(1520px, 98vw);
+		gap: 12px;
+		padding: 13px 20px;
+	}
+	.bookshelf-header-wrap .navbar-bookshelf .brand {
+		flex: 0 0 auto;
+		font-size: 1.6rem;
+		white-space: nowrap;
+	}
+	.bookshelf-header-wrap .pill-tabs {
+		gap: 3px;
+		min-width: 0;
+		flex-wrap: nowrap;
+		padding: 3px;
+	}
+	.bookshelf-header-wrap .pill-tabs a {
+		flex: 0 0 auto;
+		white-space: nowrap;
+		padding: 8px 12px;
+		font-size: 0.87rem;
+	}
+	.bookshelf-header-wrap .nav-icon-group {
+		flex: 0 0 auto;
+		gap: 7px;
+	}
+	.bookshelf-header-wrap .nav-pill-btn {
+		white-space: nowrap;
+		padding: 7px 13px;
+		font-size: 0.85rem;
+	}
+	.bookshelf-header-wrap .nav-logout-btn {
+		padding: 5px 12px 5px 7px;
+	}
+	.bookshelf-header-wrap .nav-avatar {
+		width: 32px;
+		height: 32px;
+	}
+	@media (max-width: 1360px) {
+		.bookshelf-header-wrap .navbar-bookshelf {
+			gap: 8px;
+			padding: 12px 14px;
+		}
+		.bookshelf-header-wrap .navbar-bookshelf .brand {
+			font-size: 1.48rem;
+		}
+		.bookshelf-header-wrap .pill-tabs a {
+			padding: 7px 9px;
+			font-size: 0.81rem;
+		}
+		.bookshelf-header-wrap .nav-pill-btn {
+			padding: 6px 10px;
+			font-size: 0.81rem;
+			gap: 5px;
+		}
+		.bookshelf-header-wrap .nav-logout-btn {
+			padding: 4px 10px 4px 6px;
+		}
+		.bookshelf-header-wrap .nav-avatar {
+			width: 28px;
+			height: 28px;
+		}
+	}
+	@media (max-width: 1120px) {
+		.bookshelf-header-wrap .navbar-bookshelf {
+			flex-wrap: wrap;
+			padding: 11px 16px;
+			gap: 8px;
+		}
+		.bookshelf-header-wrap .nav-icon-group {
+			margin-left: auto;
+		}
+		.bookshelf-header-wrap .pill-tabs {
+			order: 3;
+			flex: 0 0 100%;
+			max-width: 100%;
+			margin: 0;
+			justify-content: flex-start;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			scrollbar-width: none;
+			padding: 2px 0 4px;
+		}
+		.bookshelf-header-wrap .pill-tabs::-webkit-scrollbar {
+			display: none;
+		}
+		.bookshelf-header-wrap .pill-tabs a {
+			padding: 7px 12px;
+			font-size: 0.84rem;
+		}
+	}
+	@media (max-width: 480px) {
+		.bookshelf-header-wrap .navbar-bookshelf {
+			padding: 10px 12px;
+		}
+		.bookshelf-header-wrap .navbar-bookshelf .brand {
+			font-size: 1.32rem;
+		}
+		.bookshelf-header-wrap .nav-pill-btn {
+			padding: 6px 9px;
+			font-size: 0.78rem;
+		}
+		.bookshelf-header-wrap .nav-avatar {
+			width: 24px;
+			height: 24px;
+		}
+		.bookshelf-header-wrap .pill-tabs a {
+			padding: 7px 11px;
+			font-size: 0.81rem;
+		}
 	}
 </style>
 </head>
@@ -41,7 +153,8 @@
 			
 			<div class="pill-tabs">
 				<a href="viewbook" id="home">Trang chủ</a>
-				<a href="viewbook" id="books">Kệ sách</a>
+				<a href="viewbook" id="books">Cửa hàng</a>
+				<a href="my-bookshelf" id="my-bookshelf">Tủ sách của tôi</a>
 				<a href="orders" id="orders">Lịch sử đơn hàng</a>
 				<a href="consign" id="consign">Ký gửi sách cũ</a>
 				<a href="my-consignments" id="my-consignments">Yêu cầu ký gửi của tôi</a>

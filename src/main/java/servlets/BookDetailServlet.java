@@ -54,6 +54,16 @@ public class BookDetailServlet extends HttpServlet {
         res.setContentType("text/html; charset=UTF-8");
         PrintWriter pw = res.getWriter();
 
+        HttpSession session = req.getSession();
+        boolean isCustomer = StoreUtil.isLoggedIn(UserRole.CUSTOMER, session);
+        boolean isSeller   = StoreUtil.isLoggedIn(UserRole.SELLER, session);
+        if (!isCustomer && !isSeller) {
+            RequestDispatcher rd = req.getRequestDispatcher("CustomerLogin.html");
+            rd.include(req, res);
+            pw.println("<div class='bookshelf-auth-wrap' style='margin-top:-20px; margin-bottom:20px;'><div class='alert alert-warning text-center' style='border-radius:12px;'>Vui lòng đăng nhập để xem chi tiết và mua sách!</div></div>");
+            return;
+        }
+
         String barcode = req.getParameter("barcode");
         if (barcode == null || barcode.trim().isEmpty()) {
             res.sendRedirect("viewbook");
@@ -97,10 +107,6 @@ public class BookDetailServlet extends HttpServlet {
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "Failed to load used book details for " + barcode, e);
         }
-
-        HttpSession session = req.getSession();
-        boolean isCustomer = StoreUtil.isLoggedIn(UserRole.CUSTOMER, session);
-        boolean isSeller   = StoreUtil.isLoggedIn(UserRole.SELLER, session);
 
         // Flash message sau khi gửi đánh giá
         String flashMsg = (String) session.getAttribute("reviewFlash");

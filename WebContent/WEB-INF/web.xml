@@ -482,4 +482,69 @@
 		<url-pattern>/api/admin/ai-report/ask</url-pattern>
 	</servlet-mapping>
 
+	<!-- Virtual Bookshelf & Reading Challenge Page + JSON API Servlets (UC10, CUSTOMER only) -->
+	<servlet>
+		<servlet-name>MyBookshelfServlet</servlet-name>
+		<servlet-class>servlets.MyBookshelfServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>MyBookshelfServlet</servlet-name>
+		<url-pattern>/my-bookshelf</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookshelfInitServlet</servlet-name>
+		<servlet-class>servlets.BookshelfInitServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookshelfInitServlet</servlet-name>
+		<url-pattern>/api/bookshelf/init</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookshelfShelvesServlet</servlet-name>
+		<servlet-class>servlets.BookshelfShelvesServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookshelfShelvesServlet</servlet-name>
+		<url-pattern>/api/bookshelf/shelves</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookshelfItemsServlet</servlet-name>
+		<servlet-class>servlets.BookshelfItemsServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookshelfItemsServlet</servlet-name>
+		<url-pattern>/api/bookshelf/items</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookshelfProgressServlet</servlet-name>
+		<servlet-class>servlets.BookshelfProgressServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookshelfProgressServlet</servlet-name>
+		<url-pattern>/api/bookshelf/progress</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>BookshelfGoalsServlet</servlet-name>
+		<servlet-class>servlets.BookshelfGoalsServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>BookshelfGoalsServlet</servlet-name>
+		<url-pattern>/api/bookshelf/goals</url-pattern>
+	</servlet-mapping>
+
+	<!-- Public On-Sale Books API for Landing Page (index.html) -->
+	<servlet>
+		<servlet-name>PublicBooksServlet</servlet-name>
+		<servlet-class>servlets.PublicBooksServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>PublicBooksServlet</servlet-name>
+		<url-pattern>/api/public/books</url-pattern>
+	</servlet-mapping>
+
 </web-app>

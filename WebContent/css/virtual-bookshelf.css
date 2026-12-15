@@ -1,0 +1,3525 @@
+@charset "UTF-8";
+/* ==========================================================================
+   Virtual Bookshelf & Reading Challenge (UC10 — Phase 3B Visual & Motion Polish)
+   Scoped strictly to .vbs-* classes, inheriting tokens from bookshelf-theme.css.
+   Animation policy: ONLY transform, opacity, clip-path, and SVG stroke-dashoffset.
+   ========================================================================== */
+
+.vbs-page {
+  --vbs-lamp-x: 0px;
+  --vbs-lamp-y: 0px;
+  padding: 26px 20px 108px;
+  min-height: calc(100vh - 76px);
+}
+
+.vbs-container {
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+/* --- Mock mode banner (?mock=1) --- */
+.vbs-mock-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff7e6, #f9ecd2);
+  border: 1px solid rgba(197, 137, 64, 0.42);
+  color: #6b4416;
+  font-size: 0.88rem;
+  box-shadow: 0 4px 14px rgba(139, 90, 30, 0.08);
+}
+
+.vbs-mock-banner[hidden] {
+  display: none;
+}
+
+.vbs-mock-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-primary, #C58940);
+  flex: 0 0 auto;
+}
+
+.vbs-mock-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--accent-primary, #C58940);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.vbs-mock-desc {
+  color: #7c5628;
+  font-weight: 500;
+}
+
+/* --- Hero Header & Reading Challenge Ring --- */
+.vbs-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 410px);
+  gap: 24px;
+  align-items: stretch;
+  margin-bottom: 28px;
+  padding: 26px 30px;
+  border-radius: var(--radius-board, 28px);
+  background:
+    radial-gradient(circle at 82% 18%, rgba(244, 234, 212, 0.9) 0%, rgba(250, 247, 242, 0) 58%),
+    linear-gradient(145deg, #fffdf9 0%, var(--bg-board, #F5EFE6) 100%);
+  border: 1px solid rgba(197, 137, 64, 0.22);
+  box-shadow: var(--shadow-canvas, 0 26px 56px rgba(86, 67, 46, 0.15));
+}
+
+.vbs-hero-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.vbs-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin-bottom: 10px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--accent-soft, #F4EAD4);
+  color: #8b5a1e;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  animation: vbsHeroGlide 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-icon-sm {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.vbs-title {
+  margin: 0 0 6px;
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(1.9rem, 2.7vw, 2.55rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary, #2B2825);
+  letter-spacing: -0.02em;
+  animation: vbsHeroGlide 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.vbs-subtitle {
+  margin: 0 0 20px;
+  max-width: 540px;
+  color: var(--text-secondary, #7C746B);
+  font-size: 0.94rem;
+  line-height: 1.55;
+  animation: vbsHeroGlide 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.vbs-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 490px;
+}
+
+.vbs-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(197, 137, 64, 0.18);
+  box-shadow: 0 4px 12px rgba(86, 67, 46, 0.05);
+}
+
+.vbs-stat-value {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text-primary, #2B2825);
+  font-variant-numeric: tabular-nums;
+}
+
+.vbs-stat-reading .vbs-stat-value {
+  color: var(--accent-hover, #AE7634);
+}
+
+.vbs-stat-finished .vbs-stat-value {
+  color: #245c43;
+}
+
+.vbs-stat-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary, #7C746B);
+}
+
+/* --- Reading Challenge SVG Ring Card --- */
+.vbs-goal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #3c291d 0%, #563a27 100%);
+  border: 1px solid rgba(232, 207, 148, 0.28);
+  color: #fdf8ef;
+  box-shadow: 0 14px 30px rgba(52, 34, 20, 0.22);
+  overflow: hidden;
+}
+
+.vbs-goal-card.is-reached {
+  background: linear-gradient(145deg, #4b3216 0%, #6b4618 52%, #4a3014 100%);
+  border-color: rgba(246, 201, 94, 0.65);
+  box-shadow: 0 16px 34px rgba(133, 88, 18, 0.3);
+}
+
+.vbs-goal-main {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.vbs-goal-ring-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex: 0 0 112px;
+}
+
+.vbs-goal-card.is-reached .vbs-goal-ring-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(249, 211, 108, 0.44) 0%, rgba(249, 211, 108, 0) 70%);
+  pointer-events: none;
+  animation: vbsGoldRingHalo 2.8s ease-in-out infinite;
+}
+
+@keyframes vbsGoldRingHalo {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.vbs-goal-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.vbs-goal-track {
+  fill: none;
+  stroke: rgba(244, 234, 212, 0.16);
+  stroke-width: 8.5;
+}
+
+.vbs-goal-card.is-unset .vbs-goal-track {
+  stroke-dasharray: 6 6;
+}
+
+.vbs-goal-progress {
+  fill: none;
+  stroke: #e4b566;
+  stroke-width: 8.5;
+  stroke-linecap: round;
+  stroke-dasharray: 314.159;
+  stroke-dashoffset: 314.159;
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.35s ease;
+}
+
+.vbs-goal-card.is-reached .vbs-goal-progress {
+  stroke: #f8d264;
+  filter: drop-shadow(0 0 6px rgba(248, 210, 100, 0.72));
+}
+
+.vbs-goal-check-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #fbe088 0%, #d4942a 100%);
+  color: #3a2206;
+  border: 2px solid #4a3014;
+  box-shadow: 0 4px 12px rgba(20, 10, 2, 0.45);
+  animation: vbsCheckPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-goal-check-badge[hidden] {
+  display: none;
+}
+
+.vbs-goal-check-badge svg {
+  width: 15px;
+  height: 15px;
+}
+
+@keyframes vbsCheckPop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.vbs-goal-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.vbs-goal-fraction {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fffaf0;
+  font-variant-numeric: tabular-nums;
+}
+
+.vbs-goal-unit {
+  font-size: 0.72rem;
+  color: #dfd0b8;
+  margin-top: 2px;
+}
+
+.vbs-goal-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.vbs-goal-heading {
+  margin: 0 0 6px;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: #fffaf0;
+}
+
+.vbs-goal-status {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #e6d7be;
+}
+
+.vbs-goal-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vbs-goal-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill, 9999px);
+  background: rgba(228, 181, 102, 0.22);
+  border: 1px solid rgba(228, 181, 102, 0.4);
+  color: #f9dfb0;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.vbs-goal-pill[hidden] {
+  display: none;
+}
+
+.vbs-goal-card.is-reached .vbs-goal-pill {
+  background: rgba(248, 210, 100, 0.26);
+  border-color: rgba(248, 210, 100, 0.62);
+  color: #ffefc2;
+}
+
+/* ==========================================================================
+   Handcrafted Wooden Bookshelf Cabinet + Atmosphere
+   ========================================================================== */
+.vbs-cabinet {
+  position: relative;
+  border-radius: 22px 22px 18px 18px;
+  padding: 20px 22px 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 2px,
+      rgba(0, 0, 0, 0.04) 2px,
+      rgba(0, 0, 0, 0.04) 6px
+    ),
+    linear-gradient(180deg, #8b5d34 0%, #6f4826 48%, #58371c 100%);
+  box-shadow:
+    0 28px 54px rgba(56, 36, 18, 0.28),
+    0 8px 18px rgba(56, 36, 18, 0.16),
+    inset 0 2px 1px rgba(255, 232, 198, 0.34),
+    inset 0 -2px 4px rgba(25, 13, 5, 0.45);
+  border: 1px solid #57361b;
+}
+
+/* CSS fallback entrance when GSAP is unavailable */
+.vbs-page:not(.vbs-gsap-ready) .vbs-cabinet {
+  animation: vbsCabinetReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Phào chỉ đỉnh tủ */
+.vbs-cabinet-crown {
+  height: 12px;
+  margin: -20px -22px 16px;
+  border-radius: 21px 21px 4px 4px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 240, 214, 0.06) 0px,
+      rgba(255, 240, 214, 0.06) 3px,
+      rgba(0, 0, 0, 0.06) 3px,
+      rgba(0, 0, 0, 0.06) 9px
+    ),
+    linear-gradient(180deg, #a67445 0%, #7f532d 62%, #5d3a1d 100%);
+  box-shadow:
+    0 5px 10px rgba(34, 20, 9, 0.32),
+    inset 0 1px 0 rgba(255, 238, 209, 0.45);
+}
+
+/* Lớp tối đa 10 hạt bụi sáng trôi chậm bằng CSS (dừng khi tab ẩn, tắt trong fx-lite & reduced-motion) */
+.vbs-dust-layer {
+  position: absolute;
+  inset: 22px 22px 76px;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.vbs-dust-mote {
+  position: absolute;
+  width: var(--mote-size, 3px);
+  height: var(--mote-size, 3px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 239, 198, 0.85) 0%, rgba(255, 224, 160, 0) 72%);
+  left: var(--mote-left, 50%);
+  top: var(--mote-top, 50%);
+  opacity: 0;
+  animation: vbsDustDrift var(--mote-dur, 14s) ease-in-out var(--mote-delay, 0s) infinite;
+}
+
+.vbs-page.is-tab-hidden .vbs-dust-mote {
+  animation-play-state: paused;
+}
+
+.vbs-page.vbs-fx-lite .vbs-dust-layer,
+.vbs-page.vbs-fx-lite .vbs-lamp-glow {
+  display: none;
+}
+
+.vbs-shelves-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-radius: 10px 10px 0 0;
+  overflow: hidden;
+  box-shadow: inset 0 12px 24px rgba(22, 12, 5, 0.48);
+}
+
+/* --- 5 Tông gỗ (oak mặc định, walnut, maple, mahogany, espresso) --- */
+.vbs-shelf-tier {
+  --wood-back-top: #4b3421;
+  --wood-back-bot: #372416;
+  --wood-plank-hi: #c99762;
+  --wood-plank-mid: #a4703e;
+  --wood-plank-lo: #7a4f28;
+  --wood-plank-edge: #e4ba88;
+  --wood-side-shadow: rgba(24, 13, 5, 0.42);
+
+  position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 310px;
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-shelf-tier {
+  animation: vbsTierEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--vbs-tier-delay, 0ms);
+}
+
+.vbs-shelf-tier[data-wood-theme="oak"] {
+  --wood-back-top: #523923;
+  --wood-back-bot: #3d2918;
+  --wood-plank-hi: #cca069;
+  --wood-plank-mid: #a97643;
+  --wood-plank-lo: #7f542a;
+  --wood-plank-edge: #e7c290;
+}
+
+.vbs-shelf-tier[data-wood-theme="walnut"] {
+  --wood-back-top: #37251b;
+  --wood-back-bot: #261912;
+  --wood-plank-hi: #805b40;
+  --wood-plank-mid: #63432d;
+  --wood-plank-lo: #452d1d;
+  --wood-plank-edge: #a1795b;
+}
+
+.vbs-shelf-tier[data-wood-theme="maple"] {
+  --wood-back-top: #6d5339;
+  --wood-back-bot: #553f29;
+  --wood-plank-hi: #dfbe93;
+  --wood-plank-mid: #c39d6e;
+  --wood-plank-lo: #9d784b;
+  --wood-plank-edge: #f3dbb9;
+}
+
+.vbs-shelf-tier[data-wood-theme="mahogany"] {
+  --wood-back-top: #421d17;
+  --wood-back-bot: #2e120e;
+  --wood-plank-hi: #944838;
+  --wood-plank-mid: #743427;
+  --wood-plank-lo: #502118;
+  --wood-plank-edge: #b76957;
+}
+
+.vbs-shelf-tier[data-wood-theme="espresso"] {
+  --wood-back-top: #261b16;
+  --wood-back-bot: #19110e;
+  --wood-plank-hi: #554035;
+  --wood-plank-mid: #3e2e25;
+  --wood-plank-lo: #281d17;
+  --wood-plank-edge: #755b4d;
+}
+
+/* Khoang kệ + ánh đèn dịu dịch nhẹ theo con trỏ (<= 12px via transform) */
+.vbs-shelf-cavity {
+  position: relative;
+  min-height: 254px;
+  padding: 32px 26px 0;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 58% at 50% 0%, rgba(255, 232, 189, 0.16) 0%, rgba(255, 232, 189, 0) 70%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      rgba(0, 0, 0, 0.05) 1px,
+      rgba(0, 0, 0, 0.05) 11px
+    ),
+    linear-gradient(180deg, var(--wood-back-top) 0%, var(--wood-back-bot) 100%);
+  box-shadow:
+    inset 18px 0 24px -12px var(--wood-side-shadow),
+    inset -18px 0 24px -12px var(--wood-side-shadow),
+    inset 0 18px 24px -10px rgba(15, 8, 3, 0.52);
+}
+
+.vbs-lamp-glow {
+  position: absolute;
+  inset: -16px -18px 18% -18px;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 58% 66% at 50% 6%, rgba(255, 234, 188, 0.2) 0%, rgba(255, 234, 188, 0) 74%);
+  transform: translate3d(var(--vbs-lamp-x), var(--vbs-lamp-y), 0);
+  transition: transform 0.35s ease-out;
+}
+
+/* Hàng sách đứng trên kệ */
+.vbs-books-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  min-height: 218px;
+  padding-bottom: 1px;
+}
+
+.vbs-shelf-empty-note {
+  margin: auto 0 24px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(255, 248, 235, 0.08);
+  border: 1px dashed rgba(244, 234, 212, 0.25);
+  color: rgba(245, 234, 216, 0.78);
+  font-size: 0.85rem;
+}
+
+/* Tầng ván kệ ngang (gờ nổi 3D + vân gỗ + bảng tên đồng) */
+.vbs-shelf-plank {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 24px;
+  border-top: 3px solid var(--wood-plank-edge);
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 2px,
+      rgba(0, 0, 0, 0.045) 2px,
+      rgba(0, 0, 0, 0.045) 5px
+    ),
+    linear-gradient(180deg, var(--wood-plank-hi) 0%, var(--wood-plank-mid) 45%, var(--wood-plank-lo) 100%);
+  box-shadow:
+    0 12px 18px rgba(18, 10, 4, 0.42),
+    0 3px 5px rgba(18, 10, 4, 0.28),
+    inset 0 -2px 3px rgba(24, 12, 4, 0.35);
+}
+
+/* Bảng tên màu đồng gắn trên mép gỗ */
+.vbs-brass-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(100%, 460px);
+  padding: 4px 20px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f2dca6 0%, #d4a657 46%, #b28235 100%);
+  border: 1px solid #8a6121;
+  box-shadow:
+    0 2px 5px rgba(28, 16, 6, 0.42),
+    inset 0 1px 0 rgba(255, 249, 229, 0.72);
+  color: #32200a;
+}
+
+.vbs-brass-plate::before,
+.vbs-brass-plate::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff5d6, #7a541a);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+.vbs-brass-plate::before {
+  left: 7px;
+}
+
+.vbs-brass-plate::after {
+  right: 7px;
+}
+
+.vbs-brass-name {
+  font-family: 'Playfair Display', serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vbs-brass-count {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill, 9999px);
+  background: rgba(50, 32, 10, 0.14);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #3d260c;
+}
+
+.vbs-plank-theme-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(255, 244, 226, 0.72);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Book Spines Standing on Shelves (Living Hover + Vietnamese Diacritics Safe)
+   ========================================================================== */
+.vbs-spine {
+  --spine-bg: #244F43;
+  --spine-ink: #FAF3E6;
+  --vbs-progress-ratio: 0;
+  --vbs-rest-tilt: 0deg;
+
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 13px 2px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px 4px 2px 2px;
+  cursor: pointer;
+  overflow: visible;
+  color: var(--spine-ink);
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.36) 0%,
+      rgba(255, 255, 255, 0.18) 18%,
+      rgba(255, 255, 255, 0.04) 48%,
+      rgba(0, 0, 0, 0.18) 84%,
+      rgba(0, 0, 0, 0.44) 100%
+    ),
+    var(--spine-bg);
+  box-shadow:
+    2px 0 4px rgba(12, 7, 3, 0.45),
+    -1px 0 2px rgba(255, 240, 214, 0.08),
+    inset 0 2px 1px rgba(255, 248, 232, 0.22);
+  transform-origin: bottom center;
+  transform: rotateZ(var(--vbs-rest-tilt));
+}
+
+.vbs-spine.is-leaning {
+  margin-inline: 5px;
+}
+
+/* Fallback CSS transitions & entry when GSAP is unavailable */
+.vbs-page:not(.vbs-gsap-ready) .vbs-spine {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  animation: vbsSpineEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--vbs-spine-delay, 0ms);
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-spine:hover,
+.vbs-page:not(.vbs-gsap-ready) .vbs-spine:focus-visible {
+  z-index: 6;
+  transform: translateY(-14px) rotateZ(-2.4deg) scale(1.03);
+}
+
+/* Đường gân nhũ vàng đầu & chân gáy */
+.vbs-spine::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 3px;
+  right: 3px;
+  bottom: 11px;
+  border-top: 1px solid rgba(244, 224, 178, 0.36);
+  border-bottom: 1px solid rgba(244, 224, 178, 0.36);
+  pointer-events: none;
+}
+
+/* Bóng đổ nổi khi rê chuột (chỉ animate opacity) */
+.vbs-spine::after {
+  content: '';
+  position: absolute;
+  inset: -2px -4px -2px -4px;
+  z-index: -1;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at center, rgba(16, 9, 3, 0.56) 0%, rgba(16, 9, 3, 0) 74%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.vbs-spine:hover,
+.vbs-spine:focus-visible,
+.vbs-spine.is-hovered {
+  z-index: 6;
+}
+
+.vbs-spine:hover::after,
+.vbs-spine:focus-visible::after,
+.vbs-spine.is-hovered::after {
+  opacity: 1;
+}
+
+.vbs-spine:focus-visible {
+  outline: 3px solid #f4c975;
+  outline-offset: 2px;
+}
+
+/* Vệt sáng lướt qua gáy (~500ms) */
+.vbs-spine-sheen-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vbs-spine-sheen {
+  position: absolute;
+  top: -20%;
+  left: -140%;
+  width: 90%;
+  height: 140%;
+  background: linear-gradient(
+    112deg,
+    rgba(255, 250, 235, 0) 0%,
+    rgba(255, 248, 224, 0.34) 48%,
+    rgba(255, 250, 235, 0) 100%
+  );
+  transform: translate3d(0, 0, 0);
+  opacity: 0;
+}
+
+.vbs-spine:hover .vbs-spine-sheen,
+.vbs-spine:focus-visible .vbs-spine-sheen {
+  animation: vbsSpineSheen 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Trạng thái sách đang bay / rút ra khỏi kệ */
+.vbs-spine.is-pulled {
+  opacity: 0.12 !important;
+  pointer-events: none;
+}
+
+.vbs-warehouse-card.is-pulled {
+  opacity: 0.14 !important;
+  pointer-events: none;
+}
+
+/* Dải ruy băng vàng ở đầu gáy cho sách đã đọc xong (FINISHED) */
+.vbs-spine-ribbon {
+  position: absolute;
+  top: -4px;
+  right: 5px;
+  width: 9px;
+  height: 21px;
+  background: linear-gradient(180deg, #fae094 0%, #d8a238 75%, #b67f1d 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  box-shadow: 0 2px 4px rgba(20, 11, 4, 0.45);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Nhãn nhỏ "Cũ" cách gọn với đường gân đầu gáy và ruy băng */
+.vbs-spine-used-tag {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(254, 243, 199, 0.94);
+  color: #7c3f0b;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.54rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vbs-spine.is-finished .vbs-spine-used-tag {
+  margin-top: 16px;
+}
+
+/* Tên sách viết dọc: đủ padding-inline & line-height để không bao giờ cắt dấu tiếng Việt */
+.vbs-spine-title {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  padding: 2px 4px;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'Playfair Display', serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1.35;
+  color: var(--spine-ink);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* Vạch tiến độ ở chân gáy cho sách đang đọc (READING) */
+.vbs-spine-progress {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.38);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vbs-spine-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f6cf78, #e69d3b);
+  transform-origin: left center;
+  transform: scaleX(var(--vbs-progress-ratio));
+}
+
+/* ==========================================================================
+   Under-Cabinet Warehouse Drawer (Open & Close with transform/opacity/clip-path)
+   ========================================================================== */
+.vbs-drawer {
+  margin: 14px -22px 0;
+  border-radius: 0 0 17px 17px;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 2px,
+      rgba(0, 0, 0, 0.05) 2px,
+      rgba(0, 0, 0, 0.05) 6px
+    ),
+    linear-gradient(180deg, #694324 0%, #52331a 60%, #412713 100%);
+  border-top: 2px solid rgba(232, 198, 146, 0.32);
+}
+
+.vbs-drawer-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 28px;
+  border: 0;
+  background: transparent;
+  color: #fdf6e9;
+  cursor: pointer;
+  text-align: left;
+  transition: opacity 0.2s ease;
+}
+
+.vbs-drawer-toggle:hover {
+  opacity: 0.95;
+}
+
+.vbs-drawer-toggle:focus-visible {
+  outline: 3px solid #f4c975;
+  outline-offset: -3px;
+  border-radius: 0 0 16px 16px;
+}
+
+.vbs-drawer-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vbs-drawer-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: #fff6e5;
+}
+
+.vbs-drawer-sub {
+  font-size: 0.8rem;
+  color: #d9c3a5;
+}
+
+.vbs-drawer-pull {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 18px;
+  border-radius: var(--radius-pill, 9999px);
+  background: linear-gradient(180deg, #ecd396 0%, #c89643 52%, #9a6c24 100%);
+  border: 1px solid #754e16;
+  color: #2f1e08;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow:
+    0 4px 10px rgba(22, 12, 5, 0.45),
+    inset 0 1px 0 rgba(255, 249, 232, 0.72);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vbs-drawer-toggle:hover .vbs-drawer-pull {
+  transform: translateY(-1px);
+}
+
+.vbs-drawer-toggle:active .vbs-drawer-pull {
+  transform: scale(0.96);
+}
+
+.vbs-drawer-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill, 9999px);
+  background: #3b240c;
+  color: #fbe6b5;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.vbs-drawer-badge.is-bouncing {
+  animation: vbsBadgeBounce 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.vbs-drawer-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vbs-drawer.is-open .vbs-drawer-chevron {
+  transform: rotate(180deg);
+}
+
+.vbs-drawer-panel {
+  padding: 4px 24px 24px;
+}
+
+.vbs-drawer-panel[hidden] {
+  display: none;
+}
+
+.vbs-drawer-tray {
+  padding: 20px;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(255, 240, 210, 0.12) 0%, transparent 72%),
+    linear-gradient(180deg, #2f1e13 0%, #23150c 100%);
+  box-shadow:
+    0 14px 28px rgba(12, 6, 2, 0.42),
+    inset 0 10px 22px rgba(10, 5, 2, 0.58);
+  clip-path: inset(0 0 0% 0 round 14px);
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-drawer-tray {
+  animation: vbsDrawerOpenCss 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-drawer-tray.is-closing {
+  animation: vbsDrawerCloseCss 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.vbs-warehouse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.vbs-warehouse-empty {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+  color: #d9c5a9;
+  font-size: 0.9rem;
+}
+
+.vbs-warehouse-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 10px;
+  border: 1px solid rgba(244, 234, 212, 0.12);
+  border-radius: 14px;
+  background: rgba(255, 248, 236, 0.06);
+  color: #fdf6e9;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.vbs-warehouse-card:hover,
+.vbs-warehouse-card:focus-visible {
+  transform: translateY(-5px);
+}
+
+.vbs-warehouse-card:active {
+  transform: scale(0.96);
+}
+
+.vbs-warehouse-card:focus-visible {
+  outline: 3px solid #f4c975;
+  outline-offset: 2px;
+}
+
+.vbs-mini-cover-wrap {
+  position: relative;
+  width: 84px;
+  height: 124px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vbs-mini-cover-img {
+  width: 84px;
+  height: 124px;
+  object-fit: cover;
+  border-radius: 5px 8px 6px 4px;
+  box-shadow: 6px 10px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* Bìa CSS dự phòng mini trong kho: KHÔNG lặp lại tên sách (tên hiển thị 1 lần dưới thẻ) */
+.vbs-mini-cover-wrap .book-standing-3d {
+  width: 84px;
+  height: 124px;
+  padding: 12px 8px 12px 14px;
+  box-shadow: 6px 10px 14px rgba(0, 0, 0, 0.45);
+  justify-content: space-between;
+}
+
+.vbs-mini-cover-wrap .book-standing-3d:hover {
+  transform: none;
+}
+
+.vbs-mini-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin: auto;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 246, 224, 0.48);
+  background: rgba(255, 248, 232, 0.1);
+  font-family: 'Playfair Display', serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #fff6e0;
+}
+
+.vbs-mini-band {
+  width: 72%;
+  height: 2px;
+  margin: 0 auto;
+  border-radius: 99px;
+  background: rgba(255, 244, 214, 0.45);
+}
+
+.vbs-mini-used-pill {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill, 9999px);
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+  font-size: 0.62rem;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.vbs-warehouse-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #fff8eb;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: 100%;
+}
+
+.vbs-warehouse-author {
+  font-size: 0.72rem;
+  color: #cdb89c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.vbs-warehouse-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.vbs-warehouse-bar-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f3c46b, #d88f2d);
+  transform-origin: left center;
+  transform: scaleX(var(--vbs-progress-ratio, 0));
+}
+
+.vbs-warehouse-card.is-finished .vbs-warehouse-bar-fill {
+  background: linear-gradient(90deg, #6fd08c, #2f9e59);
+}
+
+/* ==========================================================================
+   Empty / No-Shelf / Error / Skeleton States
+   ========================================================================== */
+.vbs-no-shelves-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 46px 24px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 0%, rgba(255, 232, 189, 0.18) 0%, transparent 72%),
+    linear-gradient(180deg, #4a3320 0%, #372416 100%);
+  color: #f9efe0;
+}
+
+.vbs-no-shelves-banner h3 {
+  margin: 0;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.vbs-no-shelves-banner p {
+  margin: 0;
+  max-width: 480px;
+  font-size: 0.9rem;
+  color: #dfd0bc;
+}
+
+/* Nút "Tạo kệ đầu tiên" (nay bấm được để mở form tạo kệ) */
+.vbs-preview-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 22px;
+  border-radius: var(--radius-pill, 9999px);
+  background: linear-gradient(180deg, #ecd396 0%, #c89643 52%, #9a6c24 100%);
+  border: 1px solid #754e16;
+  color: #2f1e08;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(20, 11, 4, 0.35);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.vbs-preview-cta:hover {
+  transform: translateY(-2px);
+}
+
+.vbs-preview-cta:active {
+  transform: scale(0.96);
+}
+
+.vbs-preview-cta:focus-visible {
+  outline: 3px solid #f4c975;
+  outline-offset: 2px;
+}
+
+.vbs-preview-cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.vbs-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 56px 28px;
+  border-radius: var(--radius-board, 28px);
+  background: linear-gradient(145deg, #fffdf9, var(--bg-board, #F5EFE6));
+  border: 1px solid rgba(197, 137, 64, 0.24);
+  box-shadow: var(--shadow-canvas);
+  text-align: center;
+}
+
+.vbs-state-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft, #F4EAD4);
+  color: var(--accent-hover, #AE7634);
+}
+
+.vbs-state-icon svg {
+  width: 34px;
+  height: 34px;
+}
+
+.vbs-state-card h2 {
+  margin: 0;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.5rem;
+  color: var(--text-primary, #2B2825);
+}
+
+.vbs-state-card p {
+  margin: 0;
+  max-width: 480px;
+  color: var(--text-secondary, #7C746B);
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+.vbs-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 11px 26px;
+  border: 0;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--accent-primary, #C58940);
+  color: #ffffff;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.vbs-action-btn:hover {
+  color: #ffffff;
+  text-decoration: none;
+  transform: translateY(-2px);
+  opacity: 0.95;
+}
+
+.vbs-action-btn:active {
+  transform: scale(0.96);
+}
+
+.vbs-action-btn:focus-visible {
+  outline: 3px solid rgba(197, 137, 64, 0.55);
+  outline-offset: 3px;
+}
+
+/* Skeleton loading */
+.vbs-skeleton-cabinet {
+  padding: 24px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #754e2b 0%, #5a3a1e 100%);
+  box-shadow: 0 22px 44px rgba(56, 36, 18, 0.22);
+}
+
+.vbs-skeleton-tier {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-height: 230px;
+  padding: 20px 22px 0;
+  border-radius: 10px 10px 0 0;
+  background: #3d2817;
+}
+
+.vbs-skeleton-spine {
+  border-radius: 4px 4px 2px 2px;
+  background: rgba(244, 234, 212, 0.16);
+  animation: vbsPulseOpacity 1.3s ease-in-out infinite;
+}
+
+.vbs-skeleton-plank {
+  height: 36px;
+  margin-bottom: 14px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #b8854f, #8a5c30);
+}
+
+/* ==========================================================================
+   3D Flying Book Proxy (GSAP Flip: Spine -> Cover curved arc flight)
+   ========================================================================== */
+.vbs-fly-book {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1065;
+  pointer-events: none;
+  perspective: 1200px;
+  transform-origin: top left;
+}
+
+.vbs-fly-rotator {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.vbs-fly-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 6px 11px 9px 6px;
+  overflow: hidden;
+}
+
+.vbs-fly-face-spine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 4px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.36) 0%,
+      rgba(255, 255, 255, 0.2) 20%,
+      rgba(0, 0, 0, 0.36) 100%
+    ),
+    var(--fly-color, #244F43);
+  color: #FAF3E6;
+  box-shadow: 0 18px 34px rgba(24, 14, 6, 0.45);
+}
+
+.vbs-fly-face-cover {
+  transform: rotateY(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 14px 24px 32px rgba(24, 14, 6, 0.36);
+}
+
+.vbs-fly-face-cover .vbs-modal-cover-img,
+.vbs-fly-face-cover .book-standing-3d {
+  width: 100%;
+  height: 100%;
+}
+
+/* ==========================================================================
+   Book Detail Modal (Desktop) / Bottom Sheet (Mobile) + 3D Pointer Tilt
+   ========================================================================== */
+.vbs-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.vbs-modal[hidden] {
+  display: none;
+}
+
+.vbs-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(28, 19, 12, 0.64);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-modal-backdrop {
+  transition: opacity 0.26s ease;
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-modal.is-visible .vbs-modal-backdrop {
+  opacity: 1;
+}
+
+.vbs-modal-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(736px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 34px;
+  border-radius: 26px;
+  background: linear-gradient(145deg, #fffdf9 0%, #f7f1e6 100%);
+  border: 1px solid rgba(197, 137, 64, 0.28);
+  box-shadow: 0 32px 64px rgba(24, 14, 6, 0.42);
+  opacity: 0;
+  transform: translateY(18px) scale(0.96);
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-modal-dialog {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-modal.is-visible .vbs-modal-dialog {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.vbs-modal-dialog:focus {
+  outline: none;
+}
+
+.vbs-sheet-grabber {
+  display: none;
+}
+
+.vbs-modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(197, 137, 64, 0.24);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--text-primary, #2B2825);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.vbs-modal-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.vbs-modal-close:hover {
+  transform: scale(1.06);
+}
+
+.vbs-modal-close:active {
+  transform: scale(0.94);
+}
+
+.vbs-modal-close:focus-visible {
+  outline: 3px solid var(--accent-primary, #C58940);
+  outline-offset: 2px;
+}
+
+.vbs-modal-body {
+  display: grid;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 30px;
+  align-items: start;
+}
+
+.vbs-modal-cover-col {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+
+.vbs-modal-cover-tilt {
+  position: relative;
+  width: 196px;
+  height: 290px;
+  perspective: 1100px;
+}
+
+.vbs-modal-book-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateY(-8deg) rotateX(0deg);
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-modal-book-stage {
+  opacity: 0;
+  transform: rotateY(-66deg) translateY(18px) scale(0.88);
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.34s ease;
+}
+
+.vbs-page:not(.vbs-gsap-ready) .vbs-modal.is-visible .vbs-modal-book-stage {
+  opacity: 1;
+  transform: rotateY(-8deg) translateY(0) scale(1);
+}
+
+/* Vệt sáng phản chiếu di chuyển theo con trỏ trên bìa sách */
+.vbs-cover-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 6px 12px 10px 6px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.vbs-cover-glare::before {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  background: radial-gradient(circle at center, rgba(255, 250, 236, 0.42) 0%, rgba(255, 250, 236, 0) 58%);
+  transform: translate3d(var(--glare-x, 0px), var(--glare-y, 0px), 0);
+}
+
+/* Bóng đổ dưới bìa co giãn theo độ nghiêng (chỉ animate transform & opacity) */
+.vbs-cover-shadow {
+  position: absolute;
+  left: 14px;
+  right: 10px;
+  bottom: -18px;
+  height: 22px;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(46, 28, 12, 0.44) 0%, rgba(46, 28, 12, 0) 72%);
+  pointer-events: none;
+  transform: translate3d(0, 0, 0) scaleX(1);
+}
+
+.vbs-modal-cover-img {
+  width: 196px;
+  height: 290px;
+  object-fit: cover;
+  border-radius: 6px 12px 10px 6px;
+  box-shadow: 12px 18px 24px rgba(56, 36, 18, 0.24), 3px 6px 8px rgba(56, 36, 18, 0.14);
+}
+
+.vbs-modal-book-stage .book-standing-3d {
+  width: 196px;
+  height: 290px;
+  padding: 20px 16px 18px 24px;
+  border-radius: 6px 11px 9px 6px;
+  box-shadow: 12px 18px 24px rgba(56, 36, 18, 0.24), 3px 6px 8px rgba(56, 36, 18, 0.14);
+}
+
+.vbs-modal-book-stage .book-standing-3d:hover {
+  transform: none;
+}
+
+.vbs-modal-book-stage .book-standing-3d .book-title {
+  font-size: 1.5rem;
+  line-height: 1.14;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vbs-modal-book-stage .book-standing-3d .book-author {
+  font-size: 0.72rem;
+}
+
+.vbs-modal-info-col {
+  min-width: 0;
+  padding-right: 20px;
+}
+
+.vbs-modal-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vbs-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill, 9999px);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.vbs-pill-not-started {
+  background: #efeae2;
+  color: #5d554d;
+}
+
+.vbs-pill-reading {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.vbs-pill-finished {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.vbs-pill-used {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+.vbs-modal-title {
+  margin: 0 0 6px;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary, #2B2825);
+  word-break: break-word;
+}
+
+.vbs-modal-author {
+  margin: 0 0 18px;
+  color: var(--text-secondary, #7C746B);
+  font-size: 0.94rem;
+}
+
+.vbs-modal-progress-box {
+  padding: 15px 16px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(197, 137, 64, 0.2);
+}
+
+.vbs-modal-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.86rem;
+}
+
+.vbs-modal-progress-label {
+  color: var(--text-secondary, #7C746B);
+  font-weight: 600;
+}
+
+.vbs-modal-progress-pct {
+  color: var(--text-primary, #2B2825);
+  font-size: 0.98rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vbs-modal-progress-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #eae2d5;
+  overflow: hidden;
+}
+
+.vbs-modal-progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-primary, #C58940), #e1a851);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vbs-modal-progress-fill.is-finished {
+  background: linear-gradient(90deg, #2e8b57, #52b788);
+}
+
+.vbs-modal-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.vbs-modal-meta-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(237, 229, 216, 0.45);
+}
+
+.vbs-modal-meta-item dt {
+  margin: 0 0 2px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary, #7C746B);
+}
+
+.vbs-modal-meta-item dd {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary, #2B2825);
+  word-break: break-word;
+}
+
+/* ==========================================================================
+   Keyframes (ONLY transform, opacity, clip-path)
+   ========================================================================== */
+@keyframes vbsHeroGlide {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vbsCabinetReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vbsTierEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vbsSpineEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) rotateZ(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateZ(var(--vbs-rest-tilt));
+  }
+}
+
+@keyframes vbsSpineSheen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(290%, 0, 0);
+  }
+}
+
+@keyframes vbsDrawerOpenCss {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+    clip-path: inset(0 0 100% 0 round 14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0 round 14px);
+  }
+}
+
+@keyframes vbsDrawerCloseCss {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0 round 14px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+    clip-path: inset(0 0 100% 0 round 14px);
+  }
+}
+
+@keyframes vbsBadgeBounce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26); }
+  100% { transform: scale(1); }
+}
+
+@keyframes vbsDustDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.8);
+  }
+  20% {
+    opacity: 0.65;
+  }
+  65% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--mote-dx, 18px), var(--mote-dy, -36px), 0) scale(1.1);
+  }
+}
+
+@keyframes vbsPulseOpacity {
+  0%, 100% { opacity: 0.38; }
+  50% { opacity: 0.78; }
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+@media (max-width: 992px) {
+  .vbs-hero {
+    grid-template-columns: 1fr;
+    padding: 22px 22px;
+    gap: 18px;
+  }
+
+  .vbs-stats-row {
+    max-width: 100%;
+  }
+
+  .vbs-cabinet {
+    padding: 16px 14px 0;
+  }
+
+  .vbs-cabinet-crown {
+    margin: -16px -14px 12px;
+  }
+
+  .vbs-drawer {
+    margin: 12px -14px 0;
+  }
+
+  .vbs-shelf-cavity {
+    padding: 24px 16px 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .vbs-page {
+    padding: 16px 10px 104px;
+  }
+
+  .vbs-hero {
+    padding: 18px 16px;
+    border-radius: 20px;
+  }
+
+  .vbs-stats-row {
+    gap: 8px;
+  }
+
+  .vbs-stat-card {
+    padding: 10px 10px;
+    border-radius: 12px;
+  }
+
+  .vbs-stat-value {
+    font-size: 1.35rem;
+  }
+
+  .vbs-stat-label {
+    font-size: 0.72rem;
+  }
+
+  .vbs-goal-card {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .vbs-goal-ring-wrap {
+    width: 92px;
+    height: 92px;
+    flex-basis: 92px;
+  }
+
+  .vbs-goal-fraction {
+    font-size: 1.12rem;
+  }
+
+  .vbs-cabinet {
+    padding: 12px 10px 0;
+    border-radius: 16px;
+  }
+
+  .vbs-cabinet-crown {
+    margin: -12px -10px 10px;
+    border-radius: 15px 15px 3px 3px;
+  }
+
+  .vbs-shelf-cavity {
+    min-height: 226px;
+    padding: 18px 12px 0;
+  }
+
+  .vbs-books-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: visible;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding: 18px 4px 2px;
+    scrollbar-width: none;
+  }
+
+  .vbs-books-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .vbs-spine {
+    scroll-snap-align: start;
+  }
+
+  .vbs-shelf-plank {
+    padding: 6px 12px;
+  }
+
+  .vbs-plank-theme-label {
+    display: none;
+  }
+
+  .vbs-drawer {
+    margin: 10px -10px 0;
+    border-radius: 0 0 15px 15px;
+  }
+
+  .vbs-drawer-toggle {
+    padding: 14px 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .vbs-drawer-panel {
+    padding: 4px 12px 16px;
+  }
+
+  .vbs-drawer-tray {
+    padding: 14px;
+  }
+
+  .vbs-warehouse-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* Mobile: Modal thành Bottom Sheet */
+  .vbs-modal {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .vbs-modal-dialog {
+    width: 100%;
+    max-height: 88vh;
+    padding: 14px 20px 26px;
+    border-radius: 24px 24px 0 0;
+    transform: translateY(100%);
+  }
+
+  .vbs-page:not(.vbs-gsap-ready) .vbs-modal.is-visible .vbs-modal-dialog {
+    transform: translateY(0);
+  }
+
+  .vbs-sheet-grabber {
+    display: block;
+    width: 44px;
+    height: 4px;
+    margin: 0 auto 14px;
+    border-radius: 999px;
+    background: rgba(124, 116, 107, 0.35);
+  }
+
+  .vbs-modal-body {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .vbs-modal-cover-tilt,
+  .vbs-modal-cover-img,
+  .vbs-modal-book-stage .book-standing-3d {
+    width: 146px;
+    height: 216px;
+  }
+
+  .vbs-modal-info-col {
+    padding-right: 0;
+  }
+
+  .vbs-modal-title {
+    font-size: 1.3rem;
+  }
+
+  .vbs-modal-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   Reduced Motion Accessibility
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .vbs-dust-layer,
+  .vbs-lamp-glow,
+  .vbs-spine-sheen-clip,
+  .vbs-cover-glare {
+    display: none !important;
+  }
+
+  .vbs-eyebrow,
+  .vbs-title,
+  .vbs-subtitle,
+  .vbs-cabinet,
+  .vbs-shelf-tier,
+  .vbs-spine,
+  .vbs-drawer-tray,
+  .vbs-skeleton-spine {
+    animation: vbsReducedFade 0.14s ease both !important;
+    animation-delay: 0ms !important;
+  }
+
+  .vbs-spine,
+  .vbs-spine::after,
+  .vbs-goal-progress,
+  .vbs-drawer-pull,
+  .vbs-drawer-chevron,
+  .vbs-warehouse-card,
+  .vbs-modal-backdrop,
+  .vbs-modal-dialog,
+  .vbs-modal-book-stage,
+  .vbs-modal-progress-fill,
+  .vbs-action-btn,
+  .vbs-modal-close {
+    transition-duration: 0.12s !important;
+    transition-delay: 0ms !important;
+  }
+
+  .vbs-spine,
+  .vbs-spine:hover,
+  .vbs-spine:focus-visible,
+  .vbs-warehouse-card:hover,
+  .vbs-warehouse-card:focus-visible,
+  .vbs-modal-book-stage,
+  .vbs-modal.is-visible .vbs-modal-book-stage {
+    transform: none !important;
+  }
+}
+
+@keyframes vbsReducedFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ==========================================================================
+   Phase 4A: Shelf Toolbar, Inline Forms, Plank Actions, Drag-and-Drop, Toasts
+   ========================================================================== */
+.vbs-toolbar-wrap {
+  margin-bottom: 18px;
+}
+
+.vbs-toolbar-wrap[hidden] {
+  display: none;
+}
+
+.vbs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: rgba(255, 253, 249, 0.88);
+  border: 1px solid rgba(197, 137, 64, 0.22);
+  box-shadow: 0 8px 22px rgba(86, 67, 46, 0.08);
+}
+
+.vbs-toolbar-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vbs-toolbar-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill, 9999px);
+  background: var(--accent-soft, #F4EAD4);
+  color: #7c4f19;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.vbs-toolbar-hint {
+  font-size: 0.84rem;
+  color: var(--text-secondary, #7C746B);
+}
+
+.vbs-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.vbs-limit-note {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #9a5b13;
+}
+
+.vbs-limit-note[hidden] {
+  display: none;
+}
+
+.vbs-add-shelf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: var(--radius-pill, 9999px);
+  background: linear-gradient(135deg, var(--accent-primary, #C58940), var(--accent-hover, #AE7634));
+  color: #ffffff;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(174, 118, 52, 0.26);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.vbs-add-shelf-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  opacity: 0.96;
+}
+
+.vbs-add-shelf-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.vbs-add-shelf-btn:focus-visible {
+  outline: 3px solid rgba(197, 137, 64, 0.55);
+  outline-offset: 2px;
+}
+
+.vbs-add-shelf-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Inline Create Shelf Panel */
+.vbs-create-shelf-panel {
+  margin-top: 10px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #fffdf9, #f7efe2);
+  border: 1px solid rgba(197, 137, 64, 0.3);
+  box-shadow: 0 12px 26px rgba(86, 67, 46, 0.12);
+  animation: vbsHeroGlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-create-shelf-panel[hidden] {
+  display: none;
+}
+
+.vbs-create-shelf-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.3fr) minmax(240px, 1fr) auto;
+  gap: 14px 20px;
+  align-items: end;
+}
+
+.vbs-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vbs-form-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary, #7C746B);
+}
+
+.vbs-form-input {
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(124, 116, 107, 0.32);
+  background: #ffffff;
+  color: var(--text-primary, #2B2825);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.9rem;
+  transition: border-color 0.2s ease;
+}
+
+.vbs-form-input:focus {
+  outline: none;
+  border-color: var(--accent-primary, #C58940);
+  box-shadow: 0 0 0 3px rgba(197, 137, 64, 0.2);
+}
+
+.vbs-swatch-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vbs-swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--radius-pill, 9999px);
+  border: 1.5px solid rgba(124, 116, 107, 0.26);
+  background: #ffffff;
+  color: var(--text-primary, #2B2825);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.vbs-swatch-btn:hover {
+  transform: translateY(-1px);
+}
+
+.vbs-swatch-btn:active {
+  transform: scale(0.95);
+}
+
+.vbs-swatch-btn[aria-checked="true"],
+.vbs-swatch-btn.is-selected {
+  border-color: var(--accent-primary, #C58940);
+  background: var(--accent-soft, #F4EAD4);
+  color: #6b4111;
+}
+
+.vbs-swatch-btn:focus-visible {
+  outline: 3px solid rgba(197, 137, 64, 0.55);
+  outline-offset: 2px;
+}
+
+.vbs-swatch-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  flex: 0 0 auto;
+}
+
+.vbs-swatch-dot[data-theme="oak"]      { background: linear-gradient(135deg, #d7ae76, #8f6030); }
+.vbs-swatch-dot[data-theme="walnut"]   { background: linear-gradient(135deg, #866044, #452d1d); }
+.vbs-swatch-dot[data-theme="maple"]    { background: linear-gradient(135deg, #eccfa7, #b18b5d); }
+.vbs-swatch-dot[data-theme="mahogany"] { background: linear-gradient(135deg, #9d4c3b, #522118); }
+.vbs-swatch-dot[data-theme="espresso"] { background: linear-gradient(135deg, #5c463a, #241914); }
+
+.vbs-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vbs-form-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.vbs-form-error[hidden] {
+  display: none;
+}
+
+/* Shared Buttons */
+.vbs-btn-primary,
+.vbs-btn-secondary,
+.vbs-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-radius: var(--radius-pill, 9999px);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.vbs-btn-sm {
+  padding: 7px 14px;
+  font-size: 0.8rem;
+}
+
+.vbs-btn-primary {
+  border: 0;
+  background: var(--accent-primary, #C58940);
+  color: #ffffff;
+}
+
+.vbs-btn-secondary {
+  border: 1px solid rgba(124, 116, 107, 0.34);
+  background: #ffffff;
+  color: var(--text-primary, #2B2825);
+}
+
+.vbs-btn-danger {
+  border: 0;
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.vbs-btn-primary:hover:not(:disabled),
+.vbs-btn-secondary:hover:not(:disabled),
+.vbs-btn-danger:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.vbs-btn-primary:active:not(:disabled),
+.vbs-btn-secondary:active:not(:disabled),
+.vbs-btn-danger:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.vbs-btn-primary:disabled,
+.vbs-btn-secondary:disabled,
+.vbs-btn-danger:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.vbs-btn-primary:focus-visible,
+.vbs-btn-secondary:focus-visible,
+.vbs-btn-danger:focus-visible {
+  outline: 3px solid rgba(197, 137, 64, 0.55);
+  outline-offset: 2px;
+}
+
+/* Inline Rename on Brass Plate + Shelf Plank Controls */
+.vbs-brass-plate {
+  padding-right: 14px;
+}
+
+.vbs-brass-edit-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(50, 32, 10, 0.12);
+  color: #32200a;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.vbs-brass-edit-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.vbs-brass-edit-btn:hover {
+  transform: scale(1.1);
+}
+
+.vbs-brass-edit-btn:focus-visible {
+  outline: 2px solid #2f1e08;
+  outline-offset: 1px;
+}
+
+.vbs-brass-input {
+  width: clamp(120px, 24vw, 240px);
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #6b4613;
+  background: rgba(255, 250, 236, 0.96);
+  color: #2c1b07;
+  font-family: 'Playfair Display', serif;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.vbs-brass-input:focus {
+  outline: 2px solid #2f1e08;
+  outline-offset: 1px;
+}
+
+.vbs-plank-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.vbs-plank-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 240, 212, 0.24);
+  background: rgba(34, 19, 8, 0.34);
+  color: #fdf4e3;
+  cursor: pointer;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.vbs-plank-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.vbs-plank-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(34, 19, 8, 0.56);
+}
+
+.vbs-plank-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.vbs-plank-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.vbs-plank-btn:focus-visible {
+  outline: 2px solid #f4c975;
+  outline-offset: 2px;
+}
+
+.vbs-plank-btn-danger:hover:not(:disabled) {
+  background: rgba(153, 27, 27, 0.78);
+  border-color: rgba(254, 202, 202, 0.45);
+}
+
+/* Popover đổi tông gỗ trên kệ */
+.vbs-theme-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fffdf9;
+  border: 1px solid rgba(197, 137, 64, 0.35);
+  box-shadow: 0 12px 26px rgba(24, 14, 6, 0.35);
+  animation: vbsHeroGlide 0.18s ease both;
+}
+
+.vbs-theme-popover[hidden] {
+  display: none;
+}
+
+.vbs-theme-dot-btn {
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.16s ease;
+}
+
+.vbs-theme-dot-btn:hover {
+  transform: scale(1.14);
+}
+
+.vbs-theme-dot-btn.is-selected {
+  border-color: var(--accent-primary, #C58940);
+}
+
+.vbs-theme-dot-btn:focus-visible {
+  outline: 2px solid var(--accent-primary, #C58940);
+  outline-offset: 2px;
+}
+
+/* Hiệu ứng chuyển mờ khi đổi tông gỗ của kệ */
+.vbs-theme-crossfade {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: rgba(255, 245, 224, 0.28);
+  opacity: 0;
+}
+
+.vbs-shelf-tier.is-theme-switching .vbs-theme-crossfade {
+  animation: vbsThemeCrossfade 0.42s ease forwards;
+}
+
+@keyframes vbsThemeCrossfade {
+  0%   { opacity: 0; }
+  38%  { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+/* Trạng thái đang lưu tinh tế trên từng phần tử (không chặn cả trang) */
+.vbs-shelf-tier.is-saving .vbs-brass-plate,
+.vbs-spine.is-saving,
+.vbs-warehouse-card.is-saving {
+  opacity: 0.68;
+}
+
+.vbs-saving-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill, 9999px);
+  background: rgba(244, 201, 117, 0.24);
+  color: #fbe6b5;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.vbs-saving-pill[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   SortableJS Drag-and-Drop Visual Feedback
+   ========================================================================== */
+body.vbs-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+body.vbs-dragging .vbs-books-row {
+  touch-action: none;
+  overflow-x: hidden;
+}
+
+.vbs-empty-drop-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 156px;
+  margin: auto 0 18px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 2px dashed rgba(244, 234, 212, 0.28);
+  background: rgba(255, 248, 235, 0.05);
+  color: rgba(245, 234, 216, 0.8);
+  font-size: 0.88rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.vbs-shelf-tier.is-drop-target .vbs-shelf-cavity {
+  box-shadow:
+    inset 0 0 0 2px rgba(244, 201, 117, 0.78),
+    inset 18px 0 24px -12px var(--wood-side-shadow),
+    inset -18px 0 24px -12px var(--wood-side-shadow),
+    inset 0 18px 24px -10px rgba(15, 8, 3, 0.52);
+}
+
+.vbs-shelf-tier.is-drop-target .vbs-empty-drop-hint {
+  border-color: rgba(244, 201, 117, 0.82);
+  background: rgba(244, 201, 117, 0.14);
+  color: #fff6df;
+}
+
+.vbs-drag-ghost {
+  opacity: 0.45 !important;
+  border: 2px dashed #f4c975 !important;
+  background: rgba(244, 201, 117, 0.2) !important;
+  box-shadow: none !important;
+}
+
+.vbs-drag-chosen {
+  z-index: 30;
+  opacity: 0.94;
+}
+
+.vbs-drag-active {
+  box-shadow: 0 22px 34px rgba(14, 8, 3, 0.58) !important;
+  transform: scale(1.06) rotateZ(-3deg) !important;
+  cursor: grabbing !important;
+}
+
+.vbs-drawer-toggle.is-drag-hover .vbs-drawer-pull {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3px rgba(244, 201, 117, 0.75), 0 6px 14px rgba(22, 12, 5, 0.48);
+}
+
+/* Modal Organize Controls (Đường thay thế không cần kéo-thả) */
+.vbs-modal-organize {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: rgba(244, 234, 212, 0.42);
+  border: 1px solid rgba(197, 137, 64, 0.22);
+}
+
+.vbs-organize-row,
+.vbs-organize-shift-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.vbs-organize-label {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary, #2B2825);
+}
+
+.vbs-organize-move-controls,
+.vbs-shift-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vbs-organize-select {
+  min-width: 175px;
+  max-width: 240px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(124, 116, 107, 0.34);
+  background: #ffffff;
+  color: var(--text-primary, #2B2825);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.vbs-organize-select:focus {
+  outline: 2px solid var(--accent-primary, #C58940);
+  outline-offset: 1px;
+}
+
+/* Hộp xác nhận xóa kệ trong trang */
+.vbs-confirm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1070;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.vbs-confirm-modal[hidden] {
+  display: none;
+}
+
+.vbs-confirm-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 16, 10, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+.vbs-confirm-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(440px, 100%);
+  padding: 26px 28px;
+  border-radius: 22px;
+  background: #fffdf9;
+  border: 1px solid rgba(197, 137, 64, 0.3);
+  box-shadow: 0 28px 56px rgba(24, 14, 6, 0.42);
+  animation: vbsHeroGlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-confirm-dialog:focus {
+  outline: none;
+}
+
+.vbs-confirm-title {
+  margin: 0 0 8px;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: var(--text-primary, #2B2825);
+}
+
+.vbs-confirm-desc {
+  margin: 0 0 20px;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--text-secondary, #7C746B);
+}
+
+.vbs-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Toast thông báo (góc dưới trái — không đụng nút chat AI ở góc dưới phải) */
+.vbs-toast-region {
+  position: fixed;
+  left: 20px;
+  bottom: 24px;
+  z-index: 1080;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 104px));
+  pointer-events: none;
+}
+
+.vbs-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: #2f241c;
+  color: #fffaf0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 14px 28px rgba(24, 14, 6, 0.32);
+  border-left: 4px solid var(--accent-primary, #C58940);
+  animation: vbsToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-toast-success {
+  border-left-color: #4ade80;
+}
+
+.vbs-toast-error {
+  border-left-color: #f87171;
+  background: #451a1a;
+}
+
+.vbs-toast-info {
+  border-left-color: #fbbf24;
+}
+
+.vbs-toast.is-leaving {
+  animation: vbsToastOut 0.22s ease forwards;
+}
+
+.vbs-toast-close {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 250, 240, 0.72);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.vbs-toast-close:hover {
+  color: #ffffff;
+}
+
+@keyframes vbsToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vbsToastOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Responsive adjustments for Phase 4A controls */
+@media (max-width: 992px) {
+  .vbs-create-shelf-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .vbs-toolbar {
+    padding: 12px 14px;
+  }
+  .vbs-toolbar-hint {
+    display: none;
+  }
+  .vbs-plank-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .vbs-toast-region {
+    left: 12px;
+    bottom: 88px;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vbs-create-shelf-panel,
+  .vbs-theme-popover,
+  .vbs-confirm-dialog,
+  .vbs-toast,
+  .vbs-toast.is-leaving,
+  .vbs-shelf-tier.is-theme-switching .vbs-theme-crossfade {
+    animation: vbsReducedFade 0.12s ease both !important;
+  }
+}
+
+/* ==========================================================================
+   PHASE 4B: Tiến độ đọc (UC10.2), Mục tiêu đọc, Confetti & Hiệu ứng ăn mừng
+   ========================================================================== */
+
+.vbs-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Nút hành động trên thẻ Thử thách đọc */
+.vbs-goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.vbs-goal-actions[hidden] {
+  display: none;
+}
+
+.vbs-goal-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill, 9999px);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.vbs-goal-action-btn[hidden] {
+  display: none;
+}
+
+.vbs-goal-action-primary {
+  border: 1px solid rgba(248, 210, 100, 0.55);
+  background: linear-gradient(180deg, #e5b762 0%, #c68d39 100%);
+  color: #2c1a06;
+  box-shadow: 0 4px 12px rgba(24, 12, 4, 0.28);
+}
+
+.vbs-goal-action-ghost {
+  border: 1px solid rgba(255, 240, 212, 0.28);
+  background: rgba(255, 245, 224, 0.08);
+  color: #f3e4cc;
+}
+
+.vbs-goal-action-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+.vbs-goal-action-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.vbs-goal-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vbs-goal-action-btn:focus-visible {
+  outline: 2px solid #f8d264;
+  outline-offset: 2px;
+}
+
+/* Bảng đặt mục tiêu ngay trong thẻ Thử thách đọc */
+.vbs-goal-editor {
+  padding-top: 14px;
+  border-top: 1px solid rgba(244, 224, 180, 0.2);
+  animation: vbsHeroGlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-goal-editor[hidden] {
+  display: none;
+}
+
+.vbs-goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vbs-goal-form .vbs-form-label {
+  color: #f4e6ce;
+}
+
+.vbs-goal-form-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vbs-goal-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vbs-step-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(197, 137, 64, 0.38);
+  background: #fffdf9;
+  color: var(--text-primary, #2B2825);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.vbs-goal-editor .vbs-step-btn {
+  background: rgba(255, 248, 235, 0.14);
+  border-color: rgba(248, 210, 100, 0.38);
+  color: #fffaf0;
+}
+
+.vbs-step-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.vbs-step-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.vbs-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.vbs-step-btn:focus-visible {
+  outline: 2px solid #f4c975;
+  outline-offset: 2px;
+}
+
+.vbs-goal-number-input {
+  width: 72px;
+  height: 34px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 210, 100, 0.45);
+  background: rgba(255, 250, 240, 0.96);
+  color: #2b1b0e;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.04rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.vbs-goal-number-input:focus {
+  outline: 2px solid #f8d264;
+  outline-offset: 1px;
+}
+
+.vbs-goal-presets,
+.vbs-progress-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vbs-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill, 9999px);
+  border: 1px solid rgba(197, 137, 64, 0.32);
+  background: #ffffff;
+  color: var(--text-primary, #2B2825);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.77rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.vbs-goal-editor .vbs-chip-btn {
+  background: rgba(255, 248, 235, 0.12);
+  border-color: rgba(248, 210, 100, 0.34);
+  color: #f7ebd6;
+}
+
+.vbs-goal-editor .vbs-chip-btn.is-active {
+  background: #f2c96b;
+  border-color: #f8d884;
+  color: #2f1b06;
+}
+
+.vbs-chip-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+.vbs-chip-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.vbs-chip-btn.is-active {
+  background: var(--accent-soft, #F4EAD4);
+  border-color: var(--accent-primary, #C58940);
+  color: var(--accent-hover, #AE7634);
+}
+
+.vbs-chip-btn.vbs-chip-finish {
+  border-color: rgba(197, 137, 64, 0.55);
+  background: linear-gradient(180deg, #fff5dc 0%, #f5dfa8 100%);
+  color: #5c370b;
+}
+
+.vbs-chip-btn.vbs-chip-finish.is-active {
+  background: linear-gradient(180deg, #e5b762 0%, #c68d39 100%);
+  border-color: #b47a26;
+  color: #2b1704;
+}
+
+.vbs-chip-btn:focus-visible {
+  outline: 2px solid #f4c975;
+  outline-offset: 2px;
+}
+
+.vbs-goal-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vbs-goal-editor .vbs-btn-secondary {
+  background: rgba(255, 248, 235, 0.12);
+  border-color: rgba(255, 240, 212, 0.3);
+  color: #fdf6e9;
+}
+
+.vbs-goal-editor .vbs-form-error {
+  background: rgba(127, 29, 29, 0.65);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fee2e2;
+}
+
+/* Banner ăn mừng "Hoàn thành thử thách đọc {năm}" */
+.vbs-goal-celebration-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fff6da 0%, #f9e2a4 52%, #f4d27b 100%);
+  border: 1px solid rgba(197, 137, 64, 0.55);
+  color: #3a2308;
+  box-shadow: 0 12px 28px rgba(176, 122, 34, 0.22);
+  animation: vbsCelebrationBannerIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-goal-celebration-banner[hidden] {
+  display: none;
+}
+
+@keyframes vbsCelebrationBannerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vbs-celebration-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #e7b54a 0%, #b87a1c 100%);
+  color: #fffdf6;
+  box-shadow: 0 6px 14px rgba(145, 92, 16, 0.34);
+}
+
+.vbs-celebration-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.vbs-celebration-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.vbs-celebration-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #2f1b05;
+}
+
+.vbs-celebration-sub {
+  font-size: 0.84rem;
+  color: #5e3c11;
+}
+
+.vbs-celebration-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(58, 35, 8, 0.1);
+  color: #3a2308;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+
+.vbs-celebration-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.vbs-celebration-close:hover {
+  transform: scale(1.08);
+}
+
+/* Thanh kéo tiến độ đọc trong modal chi tiết sách */
+.vbs-modal-progress-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vbs-progress-saving-note {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-hover, #AE7634);
+  background: var(--accent-soft, #F4EAD4);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill, 9999px);
+}
+
+.vbs-progress-saving-note[hidden] {
+  display: none;
+}
+
+.vbs-modal-progress-pct {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.65rem;
+  line-height: 1;
+  color: var(--accent-hover, #AE7634);
+  font-variant-numeric: tabular-nums;
+}
+
+.vbs-modal-progress-box.is-finished .vbs-modal-progress-pct {
+  color: #9e6816;
+}
+
+.vbs-modal-progress-box.is-finished .vbs-modal-progress-fill {
+  background: linear-gradient(90deg, #d89b32, #f5cb5c);
+}
+
+.vbs-progress-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  margin-bottom: 10px;
+}
+
+.vbs-progress-step-btn {
+  min-width: 38px;
+  height: 32px;
+  font-size: 0.78rem;
+  padding: 0 6px;
+}
+
+.vbs-progress-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 8px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--accent-primary, #C58940) 0%,
+    var(--accent-primary, #C58940) var(--vbs-slider-pct, 0%),
+    rgba(197, 137, 64, 0.22) var(--vbs-slider-pct, 0%),
+    rgba(197, 137, 64, 0.22) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.vbs-progress-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f3ca78 0%, #c58940 100%);
+  border: 2.5px solid #fffdf9;
+  box-shadow: 0 3px 10px rgba(72, 42, 12, 0.34);
+  cursor: grab;
+  transition: transform 0.16s ease;
+}
+
+.vbs-progress-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.vbs-progress-slider:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.18);
+}
+
+.vbs-progress-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f3ca78 0%, #c58940 100%);
+  border: 2.5px solid #fffdf9;
+  box-shadow: 0 3px 10px rgba(72, 42, 12, 0.34);
+  cursor: grab;
+  transition: transform 0.16s ease;
+}
+
+.vbs-progress-slider:focus-visible {
+  outline: 3px solid rgba(197, 137, 64, 0.55);
+  outline-offset: 4px;
+}
+
+/* Ruy băng vàng trên gáy sách: rơi xuống khi đạt 100%, rút lại khi tụt < 100% */
+.vbs-spine-ribbon {
+  transform-origin: top center;
+}
+
+.vbs-spine-ribbon.is-dropping {
+  animation: vbsRibbonDrop 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vbs-spine-ribbon.is-retracting {
+  animation: vbsRibbonRetract 0.32s ease-in forwards;
+}
+
+@keyframes vbsRibbonDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scaleY(0.25);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(3px) scaleY(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes vbsRibbonRetract {
+  from {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-16px) scaleY(0.2);
+  }
+}
+
+/* Hiệu ứng ánh sáng vàng thay thế khi không có confetti hoặc prefers-reduced-motion */
+.vbs-modal-cover-tilt::after,
+.vbs-goal-card::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(248, 210, 100, 0.55) 0%, rgba(248, 210, 100, 0) 72%);
+  opacity: 0;
+}
+
+.vbs-modal-cover-tilt.is-gold-celebrating::after,
+.vbs-goal-card.is-gold-celebrating::after {
+  animation: vbsGoldFlash 0.85s ease-out forwards;
+}
+
+@keyframes vbsGoldFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  30% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+/* Canvas confetti dùng chung */
+.vbs-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1090;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.vbs-confetti-canvas.is-active {
+  opacity: 1;
+}
+
+/* Toast chúc mừng tông vàng ấm */
+.vbs-toast-celebrate {
+  border-left-color: #f6c95e;
+  background: linear-gradient(135deg, #3c260d 0%, #573712 100%);
+  color: #fff8e6;
+}
+
+@media (max-width: 640px) {
+  .vbs-goal-main {
+    gap: 14px;
+  }
+  .vbs-goal-ring-wrap {
+    width: 96px;
+    height: 96px;
+    flex-basis: 96px;
+  }
+  .vbs-goal-fraction {
+    font-size: 1.15rem;
+  }
+  .vbs-modal-progress-pct {
+    font-size: 1.42rem;
+  }
+  .vbs-progress-presets .vbs-chip-btn {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vbs-goal-card.is-reached .vbs-goal-ring-wrap::before {
+    animation: none !important;
+    opacity: 0.75;
+    transform: none;
+  }
+  .vbs-goal-check-badge,
+  .vbs-goal-editor,
+  .vbs-goal-celebration-banner,
+  .vbs-spine-ribbon.is-dropping,
+  .vbs-spine-ribbon.is-retracting {
+    animation: vbsReducedFade 0.14s ease both !important;
+  }
+  .vbs-modal-cover-tilt.is-gold-celebrating::after,
+  .vbs-goal-card.is-gold-celebrating::after {
+    animation: vbsGoldFlashReduced 0.6s ease-out forwards !important;
+  }
+}
+
+@keyframes vbsGoldFlashReduced {
+  0%   { opacity: 0; }
+  35%  { opacity: 0.75; }
+  100% { opacity: 0; }
+}
