@@ -3,6 +3,7 @@
 
     <!-- Include Admin Left Sidebar -->
     <jsp:include page="SellerHome.html" />
+    <link rel="stylesheet" href="css/admin-ai-report.css">
 
     <script>
       // Ensure Statistics tab is marked active
@@ -577,6 +578,9 @@
             </div>
           </div>
         </div>
+
+        <!-- AI Smart Analytics & Report Section (populated by js/admin-ai-report.js) -->
+        <div id="ai-admin-report-mount"></div>
 
         <!-- Charts Row 1: Revenue Timeline & Order Status -->
         <div class="stats-charts-row">
@@ -1344,6 +1348,11 @@
 
         window.fetchRevenue = function (displayLabel, type, value) {
           currentSelectedPeriod = { type: type, value: value, label: displayLabel };
+          if (typeof window.CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('adminPeriodChanged', {
+              detail: { type: type, value: value, label: displayLabel }
+            }));
+          }
 
           var activeLabelEl = document.getElementById('calActiveLabel');
           if (activeLabelEl) activeLabelEl.innerText = displayLabel;
@@ -1417,3 +1426,4 @@
         window.renderYearGrid();
       });
     </script>
+    <script src="js/admin-ai-report.js" charset="UTF-8" defer></script>

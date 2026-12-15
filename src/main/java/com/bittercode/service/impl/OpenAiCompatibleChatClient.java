@@ -47,6 +47,7 @@ public class OpenAiCompatibleChatClient implements AiChatClient {
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     private final boolean useDynamicConfig;
+    private final boolean useAdminProfile;
     private final String fixedBaseUrl;
     private final String fixedApiKey;
     private final String fixedModel;
@@ -62,7 +63,12 @@ public class OpenAiCompatibleChatClient implements AiChatClient {
      * Constructor mặc định đọc cấu hình động từ AiConfig.
      */
     public OpenAiCompatibleChatClient() {
+        this(false);
+    }
+
+    private OpenAiCompatibleChatClient(boolean useAdminProfile) {
         this.useDynamicConfig = true;
+        this.useAdminProfile = useAdminProfile;
         this.fixedBaseUrl = null;
         this.fixedApiKey = null;
         this.fixedModel = null;
@@ -73,11 +79,19 @@ public class OpenAiCompatibleChatClient implements AiChatClient {
     }
 
     /**
+     * Client dùng cấu hình động tối ưu cho báo cáo thống kê Admin (max_completion_tokens=2048, reasoning_effort=low).
+     */
+    public static OpenAiCompatibleChatClient forAdminReports() {
+        return new OpenAiCompatibleChatClient(true);
+    }
+
+    /**
      * Constructor nhận cấu hình tường minh (tiện cho kiểm thử với HttpServer cục bộ).
      */
     public OpenAiCompatibleChatClient(String baseUrl, String apiKey, String model,
                                       int maxOutputTokens, Duration timeout, String reasoningEffort) {
         this.useDynamicConfig = false;
+        this.useAdminProfile = false;
         this.fixedBaseUrl = normalizeBaseUrl(baseUrl);
         this.fixedApiKey = apiKey != null ? apiKey.trim() : "";
         this.fixedModel = model != null ? model.trim() : "";
@@ -100,9 +114,13 @@ public class OpenAiCompatibleChatClient implements AiChatClient {
         String baseUrl = useDynamicConfig ? AiConfig.getBaseUrl() : fixedBaseUrl;
         String apiKey = useDynamicConfig ? AiConfig.getApiKey() : fixedApiKey;
         String model = useDynamicConfig ? AiConfig.getModel() : fixedModel;
-        int maxOutputTokens = useDynamicConfig ? AiConfig.getMaxOutputTokens() : fixedMaxOutputTokens;
+        int maxOutputTokens = useDynamicConfig
+                ? (useAdminProfile ? AiConfig.getAdminMaxOutputTokens() : AiConfig.getMaxOutputTokens())
+                : fixedMaxOutputTokens;
         Duration timeout = useDynamicConfig ? Duration.ofSeconds(AiConfig.getTimeoutSeconds()) : fixedTimeout;
-        String reasoningEffort = useDynamicConfig ? AiConfig.getReasoningEffort() : fixedReasoningEffort;
+        String reasoningEffort = useDynamicConfig
+                ? (useAdminProfile ? AiConfig.getAdminReasoningEffort() : AiConfig.getReasoningEffort())
+                : fixedReasoningEffort;
 
         if (apiKey == null || apiKey.isEmpty() || baseUrl == null || baseUrl.isEmpty() || model == null || model.isEmpty()) {
             if (useDynamicConfig) {
@@ -249,12 +267,13 @@ public class OpenAiCompatibleChatClient implements AiChatClient {
                         200);
             }
 
-            if ("length".equalsIgnoreCase(finishReason)) {
+            boolean truncated = "length".equalsIgnoreCase(finishReason);
+            if (truncated) {
                 LOGGER.warning("[OpenAiCompatibleChatClient] AI response truncated with finish_reason=length (completion_tokens="
                         + completionTokens + ", requestId=" + requestId + ")");
             }
 
-            return new AiChatResult(content, totalTokens, requestId);
+            return new AiChatResult(content, totalTokens, requestId, truncated);
         } catch (AiException e) {
             throw e;
         } catch (Exception e) {

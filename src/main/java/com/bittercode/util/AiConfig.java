@@ -17,8 +17,10 @@ public final class AiConfig {
     public static final String DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
     public static final String DEFAULT_MODEL = "openai/gpt-oss-120b";
     public static final int DEFAULT_MAX_OUTPUT_TOKENS = 900;
+    public static final int DEFAULT_ADMIN_MAX_OUTPUT_TOKENS = 2048;
     public static final int DEFAULT_TIMEOUT_SECONDS = 20;
     public static final String DEFAULT_REASONING_EFFORT = "";
+    public static final String DEFAULT_ADMIN_REASONING_EFFORT = "low";
     public static final int DEFAULT_RATE_USER_PER_MIN = 3;
     public static final int DEFAULT_RATE_USER_PER_DAY = 15;
     public static final int DEFAULT_RATE_GLOBAL_PER_DAY = 80;
@@ -58,6 +60,14 @@ public final class AiConfig {
         return getPositiveInt("AI_MAX_OUTPUT_TOKENS", DEFAULT_MAX_OUTPUT_TOKENS);
     }
 
+    /**
+     * Giới hạn token cho báo cáo thống kê Admin (mặc định 2048 để model reasoning không bị cắt giữa chừng).
+     */
+    public static int getAdminMaxOutputTokens() {
+        int fallback = Math.max(getMaxOutputTokens(), DEFAULT_ADMIN_MAX_OUTPUT_TOKENS);
+        return getPositiveInt("AI_ADMIN_MAX_OUTPUT_TOKENS", fallback);
+    }
+
     public static int getTimeoutSeconds() {
         return getPositiveInt("AI_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS);
     }
@@ -65,6 +75,27 @@ public final class AiConfig {
     public static String getReasoningEffort() {
         String value = EmailConfig.get("AI_REASONING_EFFORT", DEFAULT_REASONING_EFFORT);
         return isBlank(value) ? "" : value.trim();
+    }
+
+    /**
+     * Mức reasoning_effort cho báo cáo Admin: ưu tiên AI_ADMIN_REASONING_EFFORT -> AI_REASONING_EFFORT;
+     * nếu đều để trống và model là dòng reasoning (gpt-oss / qwen3 / deepseek-r1) thì mặc định "low"
+     * để tránh tiêu tốn quá nhiều token suy luận gây cắt ngắn báo cáo.
+     */
+    public static String getAdminReasoningEffort() {
+        String explicit = EmailConfig.get("AI_ADMIN_REASONING_EFFORT", "");
+        if (!isBlank(explicit)) {
+            return explicit.trim();
+        }
+        String shared = getReasoningEffort();
+        if (!isBlank(shared)) {
+            return shared;
+        }
+        String modelLower = getModel().toLowerCase(java.util.Locale.ROOT);
+        if (modelLower.contains("gpt-oss") || modelLower.contains("qwen3") || modelLower.contains("deepseek-r1")) {
+            return DEFAULT_ADMIN_REASONING_EFFORT;
+        }
+        return "";
     }
 
     public static int getRateUserPerMin() {

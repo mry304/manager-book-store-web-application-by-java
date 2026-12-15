@@ -298,6 +298,7 @@ class OpenAiCompatibleChatClientTest {
         assertEquals("Bạn có thể tham khảo Clean Code.", result.getContent());
         assertEquals(Integer.valueOf(987), result.getTotalTokens());
         assertEquals("chatcmpl-len-ok", result.getRequestId());
+        assertTrue(result.isTruncated());
         assertFalse(result.getContent().contains("suy luận nội bộ"));
     }
 }

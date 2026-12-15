@@ -454,4 +454,32 @@
 		<url-pattern>/api/assistant/delete-conversation</url-pattern>
 	</servlet-mapping>
 
+	<!-- Admin AI Smart Analytics & Report JSON API Servlets (SELLER only) -->
+	<servlet>
+		<servlet-name>AdminAiReportInitServlet</servlet-name>
+		<servlet-class>servlets.AdminAiReportInitServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminAiReportInitServlet</servlet-name>
+		<url-pattern>/api/admin/ai-report/init</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AdminAiReportGenerateServlet</servlet-name>
+		<servlet-class>servlets.AdminAiReportGenerateServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminAiReportGenerateServlet</servlet-name>
+		<url-pattern>/api/admin/ai-report/generate</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AdminAiReportAskServlet</servlet-name>
+		<servlet-class>servlets.AdminAiReportAskServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AdminAiReportAskServlet</servlet-name>
+		<url-pattern>/api/admin/ai-report/ask</url-pattern>
+	</servlet-mapping>
+
 </web-app>
