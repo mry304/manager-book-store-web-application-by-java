@@ -27,9 +27,9 @@ import com.bittercode.util.StoreUtil;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
 public class AdminStatisticsServlet extends HttpServlet {
     private static final Logger LOGGER = Logger.getLogger(AdminStatisticsServlet.class.getName());
-
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
@@ -83,35 +83,42 @@ public class AdminStatisticsServlet extends HttpServlet {
         try (Connection con = DBUtil.getConnection()) {
 
             // 1. Total Revenue
-            try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED')")) {
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED')")) {
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) totalRevenue = rs.getDouble(1);
+                    if (rs.next())
+                        totalRevenue = rs.getDouble(1);
                 }
             }
 
             // 2. Total Orders
             try (PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM orders")) {
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) totalOrders = rs.getInt(1);
+                    if (rs.next())
+                        totalOrders = rs.getInt(1);
                 }
             }
 
             // 3. Total Books Sold
-            try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(quantity), 0) FROM order_details")) {
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT COALESCE(SUM(od.quantity), 0) FROM order_details od JOIN orders o ON o.order_id = od.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED')")) {
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) totalBooksSold = rs.getInt(1);
+                    if (rs.next())
+                        totalBooksSold = rs.getInt(1);
                 }
             }
 
             // 4. Total Customers
             try (PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM users WHERE usertype = 2")) {
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) totalCustomers = rs.getInt(1);
+                    if (rs.next())
+                        totalCustomers = rs.getInt(1);
                 }
             }
 
             // 5. Total Stock & Titles
-            try (PreparedStatement ps = con.prepareStatement("SELECT COUNT(*), COALESCE(SUM(quantity), 0) FROM books")) {
+            try (PreparedStatement ps = con
+                    .prepareStatement("SELECT COUNT(*), COALESCE(SUM(quantity), 0) FROM books")) {
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         totalTitles = rs.getInt(1);
@@ -123,7 +130,7 @@ public class AdminStatisticsServlet extends HttpServlet {
             // Actionable operations metrics for the seller dashboard.
             try (PreparedStatement ps = con.prepareStatement(
                     "SELECT COALESCE(SUM(status = 'PENDING'), 0) AS pending_count, " +
-                    "COALESCE(SUM(status = 'CONFIRMED'), 0) AS confirmed_count FROM orders")) {
+                            "COALESCE(SUM(status = 'CONFIRMED'), 0) AS confirmed_count FROM orders")) {
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         pendingOrders = rs.getInt("pending_count");
@@ -134,7 +141,8 @@ public class AdminStatisticsServlet extends HttpServlet {
 
             try (PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM books WHERE quantity <= 5")) {
                 try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) lowStockTitleCount = rs.getInt(1);
+                    if (rs.next())
+                        lowStockTitleCount = rs.getInt(1);
                 }
             }
 
@@ -145,7 +153,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                     + "WHERE od.book_barcode = b.barcode AND o.status = 'COMPLETED' "
                     + "AND o.order_date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY))";
             try (PreparedStatement ps = con.prepareStatement(slowMovingSummaryQuery);
-                 ResultSet rs = ps.executeQuery()) {
+                    ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     slowMovingStockCount = rs.getInt(1);
                     slowMovingStockValue = rs.getDouble(2);
@@ -162,7 +170,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                     + "ORDER BY DATE(order_date) ASC LIMIT 10";
 
             try (PreparedStatement ps = con.prepareStatement(revQuery);
-                 ResultSet rs = ps.executeQuery()) {
+                    ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     revDates.add(rs.getString("day_label"));
                     revAmounts.add(rs.getDouble("daily_rev"));
@@ -192,7 +200,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                     + "ORDER BY sold_qty DESC, total_amount DESC LIMIT 5";
 
             try (PreparedStatement ps = con.prepareStatement(topBooksQuery);
-                 ResultSet rs = ps.executeQuery()) {
+                    ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String bName = rs.getString("name");
                     if (bName != null && bName.length() > 22) {
@@ -206,8 +214,9 @@ public class AdminStatisticsServlet extends HttpServlet {
 
             // If no sales yet, grab top 5 highest priced/stocked books as baseline preview
             if (topNames.isEmpty()) {
-                try (PreparedStatement ps = con.prepareStatement("SELECT name, quantity, price FROM books ORDER BY quantity DESC LIMIT 5");
-                     ResultSet rs = ps.executeQuery()) {
+                try (PreparedStatement ps = con
+                        .prepareStatement("SELECT name, quantity, price FROM books ORDER BY quantity DESC LIMIT 5");
+                        ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         String bName = rs.getString("name");
                         if (bName != null && bName.length() > 22) {
@@ -221,8 +230,9 @@ public class AdminStatisticsServlet extends HttpServlet {
             }
 
             // 8. Order Status Breakdown
-            try (PreparedStatement ps = con.prepareStatement("SELECT status, COUNT(*) AS cnt FROM orders GROUP BY status");
-                 ResultSet rs = ps.executeQuery()) {
+            try (PreparedStatement ps = con
+                    .prepareStatement("SELECT status, COUNT(*) AS cnt FROM orders GROUP BY status");
+                    ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String st = rs.getString("status");
                     com.bittercode.model.OrderStatus os = com.bittercode.model.OrderStatus.fromString(st);
@@ -238,7 +248,7 @@ public class AdminStatisticsServlet extends HttpServlet {
             // 9. Low Stock Books (quantity <= 5)
             String lowStockQuery = "SELECT barcode, name, author, price, quantity FROM books WHERE quantity <= 5 ORDER BY quantity ASC LIMIT 8";
             try (PreparedStatement ps = con.prepareStatement(lowStockQuery);
-                 ResultSet rs = ps.executeQuery()) {
+                    ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Map<String, Object> b = new HashMap<>();
                     b.put("barcode", rs.getString("barcode"));
@@ -258,7 +268,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                     + "HAVING MAX(o.order_date) IS NULL OR MAX(o.order_date) < DATE_SUB(CURDATE(), INTERVAL 90 DAY) "
                     + "ORDER BY (b.quantity * b.price) DESC LIMIT 8";
             try (PreparedStatement ps = con.prepareStatement(slowMovingBooksQuery);
-                 ResultSet rs = ps.executeQuery()) {
+                    ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Map<String, Object> b = new HashMap<>();
                     b.put("barcode", rs.getString("barcode"));
@@ -275,7 +285,7 @@ public class AdminStatisticsServlet extends HttpServlet {
             String recentOrdersQuery = "SELECT order_id, username, order_date, total_amount, status FROM orders ORDER BY order_date DESC LIMIT 8";
             SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm");
             try (PreparedStatement ps = con.prepareStatement(recentOrdersQuery);
-                 ResultSet rs = ps.executeQuery()) {
+                    ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Map<String, Object> o = new HashMap<>();
                     o.put("orderId", rs.getString("order_id"));
@@ -332,7 +342,8 @@ public class AdminStatisticsServlet extends HttpServlet {
     private static String toJsonArrayStrings(List<String> list) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < list.size(); i++) {
-            if (i > 0) sb.append(",");
+            if (i > 0)
+                sb.append(",");
             String s = list.get(i).replace("\"", "\\\"");
             sb.append("\"").append(s).append("\"");
         }
@@ -343,7 +354,8 @@ public class AdminStatisticsServlet extends HttpServlet {
     private static String toJsonArrayNumbers(List<Double> list) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < list.size(); i++) {
-            if (i > 0) sb.append(",");
+            if (i > 0)
+                sb.append(",");
             sb.append(String.format(java.util.Locale.US, "%.2f", list.get(i)));
         }
         sb.append("]");
@@ -353,7 +365,8 @@ public class AdminStatisticsServlet extends HttpServlet {
     private static String toJsonArrayIntegers(List<Integer> list) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < list.size(); i++) {
-            if (i > 0) sb.append(",");
+            if (i > 0)
+                sb.append(",");
             sb.append(list.get(i));
         }
         sb.append("]");
@@ -413,7 +426,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                 }
 
                 // 3. Hourly timeline for day
-                String[] timeSlots = new String[]{"00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:59"};
+                String[] timeSlots = new String[] { "00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:59" };
                 double[] slotAmounts = new double[timeSlots.length];
 
                 String sqlTimeline = "SELECT HOUR(order_date) AS hr, COALESCE(SUM(total_amount), 0) AS rev FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED') AND DATE(order_date) = ? GROUP BY HOUR(order_date)";
@@ -447,7 +460,8 @@ public class AdminStatisticsServlet extends HttpServlet {
                             month = Integer.parseInt(parts[0]);
                             year = Integer.parseInt(parts[1]);
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
                 filterLabel = String.format(Locale.US, "Tháng %02d/%d", month, year);
 
@@ -507,7 +521,8 @@ public class AdminStatisticsServlet extends HttpServlet {
                     try {
                         quarter = Integer.parseInt(parts[0]);
                         year = Integer.parseInt(parts[1]);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
                 filterLabel = "Quý " + quarter + "/" + year;
 
@@ -560,7 +575,8 @@ public class AdminStatisticsServlet extends HttpServlet {
                 if (filterValue != null && !filterValue.trim().isEmpty()) {
                     try {
                         year = Integer.parseInt(filterValue.trim());
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
                 filterLabel = "Năm " + year;
 
@@ -606,7 +622,8 @@ public class AdminStatisticsServlet extends HttpServlet {
 
             } else {
                 filterLabel = "Toàn bộ thời gian";
-                try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED')")) {
+                try (PreparedStatement ps = con.prepareStatement(
+                        "SELECT COALESCE(SUM(total_amount), 0), COUNT(*) FROM orders WHERE status NOT IN ('CANCELLED', 'EXPIRED')")) {
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
                             periodRevenue = rs.getDouble(1);
@@ -615,9 +632,11 @@ public class AdminStatisticsServlet extends HttpServlet {
                     }
                 }
 
-                try (PreparedStatement ps = con.prepareStatement("SELECT COALESCE(SUM(quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED')")) {
+                try (PreparedStatement ps = con.prepareStatement(
+                        "SELECT COALESCE(SUM(quantity), 0) FROM order_details od JOIN orders o ON od.order_id = o.order_id WHERE o.status NOT IN ('CANCELLED', 'EXPIRED')")) {
                     try (ResultSet rs = ps.executeQuery()) {
-                        if (rs.next()) periodBooksSold = rs.getInt(1);
+                        if (rs.next())
+                            periodBooksSold = rs.getInt(1);
                     }
                 }
 
@@ -628,7 +647,7 @@ public class AdminStatisticsServlet extends HttpServlet {
                         + "GROUP BY DATE(order_date), DATE_FORMAT(order_date, '%d/%m') "
                         + "ORDER BY DATE(order_date) ASC LIMIT 10";
                 try (PreparedStatement ps = con.prepareStatement(revQuery);
-                     ResultSet rs = ps.executeQuery()) {
+                        ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         timelineLabels.add(rs.getString("day_label"));
                         timelineAmounts.add(rs.getDouble("daily_rev"));
@@ -668,7 +687,8 @@ public class AdminStatisticsServlet extends HttpServlet {
     }
 
     private static String escapeJson(String s) {
-        if (s == null) return "";
+        if (s == null)
+            return "";
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
     }
 }

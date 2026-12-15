@@ -10,26 +10,39 @@ import java.util.logging.Logger;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 
+import com.bittercode.service.ChatHistoryService;
 import com.bittercode.service.ConsignmentService;
 import com.bittercode.service.OrderService;
+import com.bittercode.service.impl.ChatHistoryServiceImpl;
 import com.bittercode.service.impl.ConsignmentServiceImpl;
 import com.bittercode.service.impl.OrderServiceImpl;
+import com.bittercode.util.AiChatClientFactory;
+import com.bittercode.util.AiConfig;
 import com.bittercode.util.ConsignmentEmailService;
 import com.bittercode.util.EmailConfig;
 import com.bittercode.util.OrderEmailService;
+import com.bittercode.util.PayOSConfig;
 
 public class OrderSchedulerListener implements ServletContextListener {
     private static final Logger LOGGER = Logger.getLogger(OrderSchedulerListener.class.getName());
 
-    private static final int SCHEDULER_POOL_SIZE = 3;
+    private static final int SCHEDULER_POOL_SIZE = 4;
 
     private ScheduledExecutorService scheduler;
     private final OrderService orderService = new OrderServiceImpl();
     private final ConsignmentService consignmentService = new ConsignmentServiceImpl();
+    private final ChatHistoryService chatHistoryService = new ChatHistoryServiceImpl();
 
     @Override
     public void contextInitialized(ServletContextEvent sce) {
         EmailConfig.initialize(sce.getServletContext().getRealPath("/"));
+        AiChatClientFactory.logStartupMode();
+        if (!PayOSConfig.isConfigured()) {
+            LOGGER.warning("[OrderSchedulerListener] PayOS is NOT configured; falling back to static VietQR (no webhook confirmation, PayOS orders will not auto-confirm).");
+        }
+        if (!EmailConfig.isConfigured()) {
+            LOGGER.warning("[OrderSchedulerListener] SMTP is NOT configured (missing SMTP_HOST or SMTP_FROM); email notifications will not be sent.");
+        }
         AtomicInteger threadCounter = new AtomicInteger(1);
         scheduler = Executors.newScheduledThreadPool(SCHEDULER_POOL_SIZE, r -> {
             Thread t = new Thread(r, "BookStore-Scheduler-" + threadCounter.getAndIncrement());
@@ -72,6 +85,19 @@ public class OrderSchedulerListener implements ServletContextListener {
                 LOGGER.log(Level.SEVERE, "[OrderScheduler] Error expiring overdue PayOS orders", t);
             }
         }, 1, 5, TimeUnit.MINUTES);
+
+        // Tác vụ 4: tự động dọn hội thoại Trợ lý AI cũ quá AI_CHAT_RETENTION_DAYS ngày (lần đầu sau 2 phút, lặp mỗi 24 giờ)
+        scheduler.scheduleAtFixedRate(() -> {
+            try {
+                int retentionDays = AiConfig.getChatRetentionDays();
+                int purged = chatHistoryService.purgeOlderThan(retentionDays);
+                if (purged > 0) {
+                    LOGGER.info("[OrderScheduler] Purged " + purged + " AI chat conversations older than " + retentionDays + " days.");
+                }
+            } catch (Throwable t) {
+                LOGGER.log(Level.SEVERE, "[OrderScheduler] Error purging old AI chat conversations", t);
+            }
+        }, 2, 24L * 60L, TimeUnit.MINUTES);
 
         LOGGER.info("[OrderSchedulerListener] Scheduled tasks initialized (pool size=" + SCHEDULER_POOL_SIZE + ").");
     }

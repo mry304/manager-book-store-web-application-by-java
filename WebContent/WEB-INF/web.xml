@@ -417,4 +417,41 @@
 		<url-pattern>/admin-notifications-action</url-pattern>
 	</servlet-mapping>
 
+	<!-- AI Book Advisor JSON API Servlets -->
+	<servlet>
+		<servlet-name>AssistantInitServlet</servlet-name>
+		<servlet-class>servlets.AssistantInitServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AssistantInitServlet</servlet-name>
+		<url-pattern>/api/assistant/init</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AssistantChatServlet</servlet-name>
+		<servlet-class>servlets.AssistantChatServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AssistantChatServlet</servlet-name>
+		<url-pattern>/api/assistant/chat</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AssistantMessagesServlet</servlet-name>
+		<servlet-class>servlets.AssistantMessagesServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AssistantMessagesServlet</servlet-name>
+		<url-pattern>/api/assistant/messages</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>AssistantDeleteConversationServlet</servlet-name>
+		<servlet-class>servlets.AssistantDeleteConversationServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>AssistantDeleteConversationServlet</servlet-name>
+		<url-pattern>/api/assistant/delete-conversation</url-pattern>
+	</servlet-mapping>
+
 </web-app>

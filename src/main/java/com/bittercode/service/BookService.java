@@ -2,6 +2,7 @@ package com.bittercode.service;
 
 import java.util.List;
 
+import com.bittercode.model.AssistantBookSearchResult;
 import com.bittercode.model.Book;
 import com.bittercode.model.StoreException;
 
@@ -20,6 +21,8 @@ public interface BookService {
     public int getBookCountByCategory(String category) throws StoreException;
 
     public List<Book> getBooksByCommaSeperatedBookIds(String commaSeperatedBookIds) throws StoreException;
+
+    public AssistantBookSearchResult searchBooksForAssistant(String userMessage, int limit) throws StoreException;
 
     public String deleteBookById(String bookId) throws StoreException;
 

@@ -14,6 +14,15 @@ import com.bittercode.model.StoreException;
 import com.bittercode.service.BookService;
 import com.bittercode.util.DBUtil;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import com.bittercode.model.AssistantBookSearchResult;
+import com.bittercode.model.AssistantBookSummary;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 public class BookServiceImpl implements BookService {
@@ -315,6 +324,278 @@ public class BookServiceImpl implements BookService {
             LOGGER.log(Level.SEVERE, e.getMessage(), e);
         }
         return books;
+    }
+
+    private static final int ASSISTANT_DEFAULT_LIMIT = 6;
+    private static final int ASSISTANT_FALLBACK_LIMIT = 4;
+    private static final int ASSISTANT_MAX_KEYWORDS = 6;
+    private static final int ASSISTANT_MAX_DESCRIPTION_CHARS = 200;
+
+    private static final Locale VI_LOCALE = Locale.forLanguageTag("vi");
+    private static final Pattern NON_KEYWORD_SPLIT = Pattern.compile("[^\\p{L}\\p{N}+#]+");
+    private static final Pattern CONTROL_CHARS = Pattern.compile("[\\p{Cntrl}]+");
+    private static final Pattern BOOK_TAG_INJECTION = Pattern.compile("\\[\\[\\s*BOOK\\s*:[^\\]]*\\]\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LINE_START_TRIPLE_DASH = Pattern.compile("(?m)^[ \\t]*-{3,}[^\\n]*");
+    private static final Pattern BOOK_LIST_PHRASE = Pattern.compile("(?iu)danh\\s+sách\\s+sách");
+    private static final Pattern MULTI_WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern MULTI_WORD_STOP_PHRASES = Pattern.compile(
+            "(?<=^|[^\\p{L}\\p{N}])(gợi\\s+ý|tư\\s+vấn|giới\\s+thiệu|đề\\s+xuất|cho\\s+mình|cho\\s+tôi|làm\\s+ơn|vui\\s+lòng)(?=$|[^\\p{L}\\p{N}])",
+            Pattern.UNICODE_CHARACTER_CLASS);
+
+    private static final Set<String> VIETNAMESE_STOPWORDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "sách", "cuốn", "quyển", "tập", "tôi", "mình", "bạn", "em", "anh", "chị", "shop", "cửa", "hàng",
+            "muốn", "cần", "thích", "đang", "xin", "hỏi", "biết", "xem",
+            "cho", "về", "của", "và", "hoặc", "với", "từ", "đến", "tại", "trong", "ngoài", "trên", "dưới",
+            "một", "những", "các", "vài", "mấy", "nhiều", "ít", "mọi", "tất", "cả",
+            "có", "không", "chưa", "phải", "được", "bị", "là", "thì", "mà", "nhưng", "nếu", "vì", "nên", "để",
+            "nào", "gì", "đâu", "sao", "như", "thế", "này", "kia", "đó", "ấy",
+            "gợi", "tìm", "mua", "đọc", "người", "hay", "tốt", "giúp", "nhé", "nha", "ơi", "ạ", "đi",
+            "rất", "quá", "lắm", "hơn", "nhất", "tầm", "khoảng", "giá", "tiền", "vnd", "vnđ", "đồng"
+    )));
+
+    // Điều kiện hiển thị/có thể mua cho trợ lý AI: khớp sách đang ACTIVE và còn hàng trên kệ (gồm cả sách ký gửi đã duyệt)
+    private static final String ASSISTANT_VISIBLE_WHERE =
+            "quantity > 0 AND (status IS NULL OR UPPER(status) = 'ACTIVE')";
+    private static final String ASSISTANT_VISIBLE_WHERE_ALIASED =
+            "b.quantity > 0 AND (b.status IS NULL OR UPPER(b.status) = 'ACTIVE')";
+
+    private static final String ASSISTANT_FALLBACK_BESTSELLER_SQL =
+            "SELECT b.barcode, b.name, b.author, b.publisher, b.price, b.image_url, b.description "
+            + "FROM books b "
+            + "JOIN order_details od ON od.book_barcode = b.barcode "
+            + "JOIN orders o ON o.order_id = od.order_id AND o.status = 'COMPLETED' "
+            + "WHERE " + ASSISTANT_VISIBLE_WHERE_ALIASED + " "
+            + "GROUP BY b.barcode, b.name, b.author, b.publisher, b.price, b.image_url, b.description "
+            + "ORDER BY SUM(od.quantity) DESC, MAX(o.order_date) DESC LIMIT ?";
+
+    private static final String ASSISTANT_FALLBACK_NEW_SQL =
+            "SELECT barcode, name, author, publisher, price, image_url, description "
+            + "FROM books "
+            + "WHERE " + ASSISTANT_VISIBLE_WHERE + " "
+            + "ORDER BY created_at DESC, barcode DESC LIMIT ?";
+
+    @Override
+    public AssistantBookSearchResult searchBooksForAssistant(String userMessage, int limit) throws StoreException {
+        int safeLimit = limit > 0 ? limit : ASSISTANT_DEFAULT_LIMIT;
+        List<String> keywords = extractKeywords(userMessage);
+
+        if (keywords.isEmpty()) {
+            List<AssistantBookSummary> fallbackBooks = fetchAssistantFallbackBooks(Math.min(ASSISTANT_FALLBACK_LIMIT, safeLimit));
+            return new AssistantBookSearchResult(fallbackBooks, true, keywords);
+        }
+
+        List<AssistantBookSummary> matchedBooks = new ArrayList<>();
+        String sql = buildAssistantSearchSql(keywords.size());
+
+        try (Connection con = DBUtil.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            int idx = 1;
+            for (String kw : keywords) {
+                String pattern = "%" + escapeLikePattern(kw) + "%";
+                ps.setString(idx++, pattern); // name
+                ps.setString(idx++, pattern); // author
+                ps.setString(idx++, pattern); // publisher
+                ps.setString(idx++, pattern); // description
+            }
+            ps.setInt(idx, safeLimit);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    matchedBooks.add(mapAssistantBookSummary(rs));
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error searching books for AI assistant", e);
+            throw new StoreException("Không thể tìm sách trong cơ sở dữ liệu lúc này.");
+        }
+
+        if (matchedBooks.isEmpty()) {
+            List<AssistantBookSummary> fallbackBooks = fetchAssistantFallbackBooks(Math.min(ASSISTANT_FALLBACK_LIMIT, safeLimit));
+            return new AssistantBookSearchResult(fallbackBooks, true, keywords);
+        }
+
+        return new AssistantBookSearchResult(matchedBooks, false, keywords);
+    }
+
+    private List<AssistantBookSummary> fetchAssistantFallbackBooks(int fallbackLimit) throws StoreException {
+        int safeLimit = Math.max(1, fallbackLimit);
+        List<AssistantBookSummary> result = new ArrayList<>(safeLimit);
+        Set<String> seenBarcodes = new HashSet<>();
+
+        try (Connection con = DBUtil.getConnection()) {
+            // Ưu tiên BESTSELLER (giống nhánh BESTSELLER hiện có, bổ sung điều kiện còn hàng & ACTIVE)
+            try (PreparedStatement ps = con.prepareStatement(ASSISTANT_FALLBACK_BESTSELLER_SQL)) {
+                ps.setInt(1, safeLimit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next() && result.size() < safeLimit) {
+                        AssistantBookSummary summary = mapAssistantBookSummary(rs);
+                        if (seenBarcodes.add(summary.getBarcode())) {
+                            result.add(summary);
+                        }
+                    }
+                }
+            }
+
+            // Bổ sung từ NEW nếu chưa đủ số lượng dự phòng
+            if (result.size() < safeLimit) {
+                int fetchSize = safeLimit + seenBarcodes.size();
+                try (PreparedStatement ps = con.prepareStatement(ASSISTANT_FALLBACK_NEW_SQL)) {
+                    ps.setInt(1, fetchSize);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next() && result.size() < safeLimit) {
+                            AssistantBookSummary summary = mapAssistantBookSummary(rs);
+                            if (seenBarcodes.add(summary.getBarcode())) {
+                                result.add(summary);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Error fetching fallback books for AI assistant", e);
+            throw new StoreException("Không thể tải danh sách sách dự phòng lúc này.");
+        }
+
+        return result;
+    }
+
+    /**
+     * Dựng câu SQL tìm sách cho trợ lý AI theo số lượng từ khóa (1..6).
+     * Ưu tiên: số từ khóa khớp giảm dần, sau đó trọng số trường (name=4 > author=2 > publisher/description=1).
+     */
+    public static String buildAssistantSearchSql(int keywordCount) {
+        if (keywordCount <= 0) {
+            throw new IllegalArgumentException("keywordCount must be positive");
+        }
+        StringBuilder selectScores = new StringBuilder();
+        StringBuilder sumScoreExpr = new StringBuilder();
+        StringBuilder matchedCountExpr = new StringBuilder();
+
+        for (int i = 0; i < keywordCount; i++) {
+            String alias = "s" + i;
+            if (i > 0) {
+                selectScores.append(", ");
+                sumScoreExpr.append(" + ");
+                matchedCountExpr.append(" + ");
+            }
+            selectScores.append("(CASE ")
+                    .append("WHEN LOWER(name) LIKE ? ESCAPE '\\\\' THEN 4 ")
+                    .append("WHEN LOWER(author) LIKE ? ESCAPE '\\\\' THEN 2 ")
+                    .append("WHEN LOWER(COALESCE(publisher, '')) LIKE ? ESCAPE '\\\\' ")
+                    .append("OR LOWER(COALESCE(description, '')) LIKE ? ESCAPE '\\\\' THEN 1 ")
+                    .append("ELSE 0 END) AS ").append(alias);
+
+            sumScoreExpr.append(alias);
+            matchedCountExpr.append("(CASE WHEN ").append(alias).append(" > 0 THEN 1 ELSE 0 END)");
+        }
+
+        return "SELECT barcode, name, author, publisher, price, image_url, description "
+                + "FROM ("
+                + "SELECT barcode, name, author, publisher, price, image_url, description, quantity, created_at, "
+                + selectScores
+                + " FROM " + BooksDBConstants.TABLE_BOOK
+                + " WHERE " + ASSISTANT_VISIBLE_WHERE
+                + ") scored "
+                + "WHERE (" + sumScoreExpr + ") > 0 "
+                + "ORDER BY (" + matchedCountExpr + ") DESC, (" + sumScoreExpr + ") DESC, quantity DESC, created_at DESC "
+                + "LIMIT ?";
+    }
+
+    /**
+     * Hàm tĩnh thuần trích tối đa 6 từ khóa có nghĩa từ câu hỏi tiếng Việt/Anh của người dùng.
+     */
+    public static List<String> extractKeywords(String userMessage) {
+        if (userMessage == null || userMessage.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        String normalized = CONTROL_CHARS.matcher(userMessage.toLowerCase(VI_LOCALE)).replaceAll(" ");
+        normalized = MULTI_WORD_STOP_PHRASES.matcher(normalized).replaceAll(" ");
+
+        String[] rawTokens = NON_KEYWORD_SPLIT.split(normalized);
+        Set<String> keywords = new LinkedHashSet<>();
+
+        for (String raw : rawTokens) {
+            if (raw == null || raw.isEmpty()) {
+                continue;
+            }
+            // Loại bỏ dấu +/# đứng đầu không có chữ cái phía trước (giữ lại c++, c#)
+            String token = raw.replaceAll("^[+#]+", "");
+            if (token.length() < 2) {
+                continue;
+            }
+            if (VIETNAMESE_STOPWORDS.contains(token)) {
+                continue;
+            }
+            keywords.add(token);
+            if (keywords.size() >= ASSISTANT_MAX_KEYWORDS) {
+                break;
+            }
+        }
+        return new ArrayList<>(keywords);
+    }
+
+    /**
+     * Escape các ký tự đặc biệt của SQL LIKE (\, %, _) dùng kèm ESCAPE '\\'.
+     */
+    public static String escapeLikePattern(String keyword) {
+        if (keyword == null || keyword.isEmpty()) {
+            return "";
+        }
+        return keyword
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    /**
+     * Làm sạch dữ liệu chuỗi của sách (loại ký tự điều khiển, loại dòng bắt đầu bằng ---,
+     * loại cụm "DANH SÁCH SÁCH", vô hiệu hóa [[ / ]] và giả mạo thẻ [[BOOK:...]], cắt độ dài).
+     */
+    public static String sanitizeBookText(String raw, int maxLength) {
+        if (raw == null) {
+            return "";
+        }
+        String cleaned = raw.replace("\r\n", "\n").replace('\r', '\n');
+        cleaned = LINE_START_TRIPLE_DASH.matcher(cleaned).replaceAll("");
+        cleaned = BOOK_TAG_INJECTION.matcher(cleaned).replaceAll(" ");
+        cleaned = BOOK_LIST_PHRASE.matcher(cleaned).replaceAll(" ");
+        cleaned = CONTROL_CHARS.matcher(cleaned).replaceAll(" ");
+        while (cleaned.contains("[[") || cleaned.contains("]]")) {
+            cleaned = cleaned.replace("[[", "").replace("]]", "");
+        }
+        cleaned = MULTI_WHITESPACE.matcher(cleaned).replaceAll(" ").trim();
+        if (maxLength > 0 && cleaned.length() > maxLength) {
+            if (maxLength <= 3) {
+                return cleaned.substring(0, maxLength);
+            }
+            return cleaned.substring(0, maxLength - 3).trim() + "...";
+        }
+        return cleaned;
+    }
+
+    private AssistantBookSummary mapAssistantBookSummary(ResultSet rs) throws SQLException {
+        String barcode = rs.getString(BooksDBConstants.COLUMN_BARCODE);
+        String name = sanitizeBookText(rs.getString(BooksDBConstants.COLUMN_NAME), 0);
+        String author = sanitizeBookText(rs.getString(BooksDBConstants.COLUMN_AUTHOR), 0);
+        String publisher = "";
+        String imageUrl = "";
+        String description = "";
+        try {
+            publisher = sanitizeBookText(rs.getString(BooksDBConstants.COLUMN_PUBLISHER), 0);
+        } catch (SQLException ignored) {
+        }
+        try {
+            String rawImg = rs.getString(BooksDBConstants.COLUMN_IMAGE_URL);
+            imageUrl = rawImg != null ? rawImg.trim() : "";
+        } catch (SQLException ignored) {
+        }
+        try {
+            description = sanitizeBookText(rs.getString(BooksDBConstants.COLUMN_DESCRIPTION),
+                    ASSISTANT_MAX_DESCRIPTION_CHARS);
+        } catch (SQLException ignored) {
+        }
+        double price = rs.getDouble(BooksDBConstants.COLUMN_PRICE);
+        return new AssistantBookSummary(barcode, name, author, publisher, price, imageUrl, description);
     }
 
     @Override

@@ -1,80 +1,90 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Đăng Ký Tài Khoản Bạn Đọc — Hiệu Sách Trực Tuyến</title>
-<link rel="apple-touch-icon" sizes="180x180" href="./favicons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="./favicons/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="./favicons/favicon-16x16.png">
-<link rel="manifest" href="./favicons/site.webmanifest">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.4.1/dist/css/bootstrap.min.css">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="css/bookshelf-theme.css">
-<style>
-.register-grid-2 {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 16px;
-}
-@media (max-width: 540px) {
-	.register-grid-2 {
-		grid-template-columns: 1fr;
-		gap: 0;
-	}
-}
-.btn-auth-submit {
-	width: 100%;
-	padding: 13px;
-	border-radius: var(--radius-pill);
-	background: var(--accent-primary);
-	color: #fff;
-	border: 0;
-	font-weight: 700;
-	font-size: 1rem;
-	cursor: pointer;
-	box-shadow: 0 6px 16px rgba(197, 137, 64, 0.25);
-	transition: all 0.2s ease;
-	margin-top: 10px;
-}
-.btn-auth-submit:hover {
-	background: var(--accent-hover);
-	transform: translateY(-1px);
-}
-.auth-switch-link {
-	text-align: center;
-	margin-top: 20px;
-	font-size: 0.9rem;
-	color: var(--text-secondary);
-}
-.auth-switch-link a {
-	color: var(--accent-hover);
-	font-weight: 600;
-	text-decoration: none;
-}
-.auth-switch-link a:hover {
-	text-decoration: underline;
-}
-textarea.bookshelf-textarea {
-	width: 100%;
-	padding: 12px 16px;
-	border-radius: 12px;
-	border: 1px solid rgba(197, 137, 64, 0.25);
-	background: #fff;
-	color: var(--text-primary);
-	font-family: 'Plus Jakarta Sans', sans-serif;
-	font-size: 0.95rem;
-	outline: none;
-	resize: vertical;
-	min-height: 70px;
-	transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-textarea.bookshelf-textarea:focus {
-	border-color: var(--accent-primary);
-	box-shadow: 0 0 0 3px rgba(197, 137, 64, 0.15);
-}
-</style>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Đăng Ký Tài Khoản Bạn Đọc — Hiệu Sách Trực Tuyến</title>
+	<link rel="apple-touch-icon" sizes="180x180" href="./favicons/apple-touch-icon.png">
+	<link rel="icon" type="image/png" sizes="32x32" href="./favicons/favicon-32x32.png">
+	<link rel="icon" type="image/png" sizes="16x16" href="./favicons/favicon-16x16.png">
+	<link rel="manifest" href="./favicons/site.webmanifest">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.4.1/dist/css/bootstrap.min.css">
+	<link rel="stylesheet" href="styles.css">
+	<link rel="stylesheet" href="css/bookshelf-theme.css">
+	<style>
+		.register-grid-2 {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 16px;
+		}
+
+		@media (max-width: 540px) {
+			.register-grid-2 {
+				grid-template-columns: 1fr;
+				gap: 0;
+			}
+		}
+
+		.btn-auth-submit {
+			width: 100%;
+			padding: 13px;
+			border-radius: var(--radius-pill);
+			background: var(--accent-primary);
+			color: #fff;
+			border: 0;
+			font-weight: 700;
+			font-size: 1rem;
+			cursor: pointer;
+			box-shadow: 0 6px 16px rgba(197, 137, 64, 0.25);
+			transition: all 0.2s ease;
+			margin-top: 10px;
+		}
+
+		.btn-auth-submit:hover {
+			background: var(--accent-hover);
+			transform: translateY(-1px);
+		}
+
+		.auth-switch-link {
+			text-align: center;
+			margin-top: 20px;
+			font-size: 0.9rem;
+			color: var(--text-secondary);
+		}
+
+		.auth-switch-link a {
+			color: var(--accent-hover);
+			font-weight: 600;
+			text-decoration: none;
+		}
+
+		.auth-switch-link a:hover {
+			text-decoration: underline;
+		}
+
+		textarea.bookshelf-textarea {
+			width: 100%;
+			padding: 12px 16px;
+			border-radius: 12px;
+			border: 1px solid rgba(197, 137, 64, 0.25);
+			background: #fff;
+			color: var(--text-primary);
+			font-family: 'Plus Jakarta Sans', sans-serif;
+			font-size: 0.95rem;
+			outline: none;
+			resize: vertical;
+			min-height: 70px;
+			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+		}
+
+		textarea.bookshelf-textarea:focus {
+			border-color: var(--accent-primary);
+			box-shadow: 0 0 0 3px rgba(197, 137, 64, 0.15);
+		}
+	</style>
 </head>
+
 <body class="customer-bookshelf-body" onload="funload()">
 	<header class="bookshelf-header-wrap">
 		<nav class="navbar-bookshelf">
@@ -128,15 +138,19 @@ textarea.bookshelf-textarea:focus {
 
 				<div class="bookshelf-input-group">
 					<label for="phno">Số điện thoại</label>
-					<input type="tel" name="phone" id="phno" placeholder="Ví dụ: 0912345678" pattern="[0-9+\-\s()]+" required>
+					<input type="tel" name="phone" id="phno" placeholder="Ví dụ: 0912345678" pattern="[0-9+\-\s()]+"
+						required>
 				</div>
 
 				<div class="bookshelf-input-group">
 					<label for="address">Địa chỉ giao hàng</label>
-					<textarea name="address" id="address" class="bookshelf-textarea" placeholder="Nhập đầy đủ số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố" required></textarea>
+					<textarea name="address" id="address" class="bookshelf-textarea"
+						placeholder="Nhập đầy đủ số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố"
+						required></textarea>
 				</div>
 
-				<label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin: 12px 0 20px; font-size:0.88rem; color:var(--text-secondary);">
+				<label
+					style="display:flex; align-items:center; gap:8px; cursor:pointer; margin: 12px 0 20px; font-size:0.88rem; color:var(--text-secondary);">
 					<input type="checkbox" name="acceptance" required checked>
 					Tôi đồng ý với tất cả Điều khoản &amp; Điều kiện dịch vụ
 				</label>
@@ -161,7 +175,14 @@ textarea.bookshelf-textarea:focus {
 				if (error) {
 					var alertBox = document.getElementById('authAlertBox');
 					if (alertBox) {
-						alertBox.innerHTML = '<div class="alert alert-danger text-center" style="border-radius:12px; margin-bottom:18px; font-weight:600;">' + decodeURIComponent(error) + '</div>';
+						var alertEl = document.createElement('div');
+						alertEl.className = 'alert alert-danger text-center';
+						alertEl.style.borderRadius = '12px';
+						alertEl.style.marginBottom = '18px';
+						alertEl.style.fontWeight = '600';
+						alertEl.textContent = error;
+						alertBox.innerHTML = '';
+						alertBox.appendChild(alertEl);
 					}
 				}
 			} catch (e) {
@@ -170,4 +191,5 @@ textarea.bookshelf-textarea:focus {
 		}
 	</script>
 </body>
+
 </html>
